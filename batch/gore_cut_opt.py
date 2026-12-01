@@ -286,7 +286,30 @@ def composition(ev, w, thr):
     return '; '.join(out)
 
 
-def plots(opt, w, sets, out):
+SCAN_LABELS = {
+    'gamma_primary_softmax': r'$\gamma$ primary softmax (lower bound)',
+    'proton_primary_softmax': r'$p$ primary softmax (lower bound)',
+    'delta_mass_halfwidth': r'$|m_\Delta - 1232|$ half-width [MeV]',
+    'start_dedx': r'shower start d$E$/d$x$ [MeV/cm] (lower bound)',
+    'axial_spread': 'axial spread (lower bound)',
+    'directional_spread': 'directional spread (upper bound)',
+    'photon_softmax': 'photon softmax (lower bound)',
+}
+
+
+def draw_scan(ax, opt, w, thr, name, sets, lw=1.5):
+    g, S, B, F = opt.scan(w, thr, name, NAMES)
+    ax.plot(g, S / S.max() if S.max() else S, label='Signal (rel. to max)', color='#eb6834', lw=lw, ls='--')
+    ax.plot(g, B / B.max() if B.max() else B, label='Background (rel. to max)', color='#2a78d6', lw=lw, ls='-.')
+    ax.plot(g, np.where(S + B > 0, S / np.maximum(S + B, 1e-300), np.nan), label='Purity', color='#1baf7a',
+            lw=lw, ls=':')
+    ax.plot(g, F / F.max() if F.max() else F, label='FOM (rel. to max)', color='black', lw=lw + 0.5)
+    ax.axvline(NOMINAL[name], color='gray', ls='--', lw=1, label='original threshold')
+    ax.axvline(sets['two_d'][name], color='#e34948', ls=':', lw=1.5, label='2D re-tune')
+    ax.set_ylim(0, 1.05)
+
+
+def plots(opt, w, sets, out, pot=None):
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
@@ -294,25 +317,30 @@ def plots(opt, w, sets, out):
         thr = sets[setname]
         fig, axs = plt.subplots(2, 4, figsize=(20, 9))
         for ax, name in zip(axs.flat, NAMES):
-            g, S, B, F = opt.scan(w, thr, name, NAMES)
-            ax.plot(g, S / S.max() if S.max() else S, label='Signal (N-1 rel.)', color='tab:orange')
-            ax.plot(g, B / B.max() if B.max() else B, label='Background (N-1 rel.)', color='tab:blue')
-            ax.plot(g, np.where(S + B > 0, S / np.maximum(S + B, 1e-300), np.nan), label='Purity', color='tab:green')
-            ax.plot(g, F / F.max() if F.max() else F, label='FOM (norm.)', color='black', lw=2)
-            ax.axvline(NOMINAL[name], color='gray', ls='--', label='current')
-            ax.axvline(sets['two_d'][name], color='red', ls=':', label='2D re-tune')
+            draw_scan(ax, opt, w, thr, name, sets)
             ax.set_title(name)
-            ax.set_ylim(0, 1.05)
         axs.flat[-1].axis('off')
         axs.flat[0].legend(fontsize=8)
         fig.suptitle(f'N-1 scans, other cuts at the {setname} thresholds')
         fig.tight_layout()
         fig.savefig(f'{out}/nm1_scans_{setname}.png', dpi=90)
         plt.close(fig)
+    # One figure per cut about the re-tuned set, for the technote.
+    with plt.rc_context({'font.size': 13, 'axes.spines.top': False, 'axes.spines.right': False}):
+        for name in NAMES:
+            fig, ax = plt.subplots(figsize=(6.4, 4.6))
+            draw_scan(ax, opt, w, sets['two_d'], name, sets, lw=2)
+            ax.set_xlabel(SCAN_LABELS.get(name, name))
+            ax.set_ylabel('relative to maximum')
+            ax.legend(fontsize=9, frameon=False, loc='best')
+            fig.tight_layout()
+            fig.savefig(f'{out}/nm1_scan_two_d_{name}.pdf')
+            fig.savefig(f'{out}/nm1_scan_two_d_{name}.png', dpi=150)
+            plt.close(fig)
     S, B, F = opt.grid2d(w)
     fig, ax = plt.subplots(figsize=(8, 6))
     im = ax.pcolormesh(H2D, G2D, F, shading='nearest')
-    fig.colorbar(im, label='FOM at the onbeam exposure')
+    fig.colorbar(im, label=f'FOM at {pot:.3g} POT' if pot else 'FOM at the onbeam exposure')
     ax.plot(NOMINAL['delta_mass_halfwidth'], NOMINAL['gamma_primary_softmax'], 'wx', ms=10, label='current')
     ax.plot(sets['two_d']['delta_mass_halfwidth'], sets['two_d']['gamma_primary_softmax'], 'r*', ms=14, label='2D re-tune')
     ax.set_xlabel('|M_Δ − 1232| halfwidth [MeV]')
@@ -436,7 +464,7 @@ def main():
     except ImportError:
         print(f'\nwrote {a.out}/thresholds.csv, thresholds.json (no matplotlib: plots skipped)')
         return
-    plots(opt, w, sets, a.out)
+    plots(opt, w, sets, a.out, pot_q)
     print(f'\nwrote {a.out}/thresholds.csv, thresholds.json, nm1_scans_*.png, fom2d_softmax_dmass.png')
 
 
