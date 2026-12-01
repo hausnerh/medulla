@@ -1,0 +1,279 @@
+#!/usr/bin/env python3
+"""
+POT / spill / uniqueness audit of flat-CAF samples, from metadata only.
+
+Reads the header branches (run, subrun, event, POT, first-in-subrun, spill
+counts) and the per-file TotalPOT / TotalEvents histograms. It never reads
+reconstructed or truth quantities and runs no selection, so it can be pointed
+at any sample we are allowed to open without unblinding anything. Do NOT point
+it at the full (blinded) on-beam data: compare against an external per-run POT
+list instead (--full-run-pot).
+
+For each sample (a name and a glob, as in the selection tomls) it reports:
+  files       how many, and basenames that occur in more than one directory
+  events      total and unique (run, subrun, event); duplicates mean the same
+              events are processed twice (overstated MC statistics, or data
+              counted twice)
+  subruns     unique (run, subrun), and subruns that appear in more than one
+              file (a file reprocessed into two directories)
+  POT         two independent sums: sum of rec.hdr.pot over first-in-subrun
+              events, and sum of the TotalPOT histograms; they should agree
+  spills      sum of rec.hdr.nbnbinfo (on-beam) / noffbeambnb (off-beam)
+  POT/event   and POT/spill, to compare with the production's settings
+and writes <out>/<sample>_runs.csv (per run: events, subruns, POT, spills).
+With --full-run-pot RUNS.csv (columns run,pot[,spills]: the full-run exposure
+from the beam files / run DB, not the blinded CAFs) it adds the fraction of
+each run's POT that the sample holds: a 10% random sample evenly spread over
+the run should give ~0.10 for every run, while a sample of whole runs gives
+0 or 1.
+
+Usage (on the gpvm):
+  python batch/pot_audit.py --out /pnfs/icarus/scratch/users/$USER/pot_audit \\
+      onbeam_10p='/pnfs/sbn/persistent/users/mueller/osc/icarus/flatcaf/icarus_run2_onbeam_10p/*/*/*.root' \\
+      cvmc='/pnfs/sbn/persistent/users/mueller/osc/icarus/flatcaf/icarus_run2_cvmc/*/*/*.root'
+  (--samples-from selection/toml/gOre_1g1p_signal_osc_run2.toml takes every enabled [[sample]])
+"""
+import argparse
+import csv
+import glob
+import os
+import re
+import sys
+from collections import defaultdict
+
+import numpy as np
+
+HDR = {  # canonical name -> accepted leaf names (flat CAF first, then split layouts)
+    'run': ('rec.hdr.run', 'hdr.run', 'run'),
+    'subrun': ('rec.hdr.subrun', 'hdr.subrun', 'subrun'),
+    'evt': ('rec.hdr.evt', 'hdr.evt', 'evt'),
+    'pot': ('rec.hdr.pot', 'hdr.pot', 'pot'),
+    'first': ('rec.hdr.first_in_subrun', 'hdr.first_in_subrun', 'first_in_subrun'),
+    'nbnb': ('rec.hdr.nbnbinfo', 'hdr.nbnbinfo', 'nbnbinfo'),
+    'noffbnb': ('rec.hdr.noffbeambnb', 'hdr.noffbeambnb', 'noffbeambnb'),
+    'ismc': ('rec.hdr.ismc', 'hdr.ismc', 'ismc'),
+}
+REQUIRED = ('run', 'subrun', 'evt', 'pot', 'first')
+
+
+def resolve(keys):
+    """Map canonical header names to the tree's branch names (flat or split CAF)."""
+    leaf = {}
+    for k in keys:
+        leaf.setdefault(k.split('/')[-1], k)
+    out = {}
+    for name, cands in HDR.items():
+        for c in cands:
+            if c in leaf:
+                out[name] = leaf[c]
+                break
+    return out
+
+
+def hist_total(f, name):
+    for k in f.keys(recursive=False):
+        if k.split(';')[0] == name:
+            try:
+                return float(np.sum(f[k].values()))
+            except Exception:
+                return None
+    return None
+
+
+def read_file(path):
+    import uproot
+    with uproot.open(path) as f:
+        tname = next((k.split(';')[0] for k in f.keys(recursive=False) if k.split(';')[0] == 'recTree'), None)
+        if tname is None:
+            raise RuntimeError('no recTree')
+        t = f[tname]
+        br = resolve(t.keys(recursive=True))
+        miss = [n for n in REQUIRED if n not in br]
+        if miss:
+            raise RuntimeError(f'missing header branches {miss}; hdr-like branches: '
+                               f'{[k for k in t.keys(recursive=True) if "hdr" in k][:20]}')
+        a = t.arrays([br[n] for n in br], library='np')
+        d = {n: np.asarray(a[br[n]]) for n in br}
+        return d, hist_total(f, 'TotalPOT'), hist_total(f, 'TotalEvents')
+
+
+def audit(name, files, out, full=None):
+    files = sorted(files)
+    print(f'\n=== {name}: {len(files)} files')
+    if not files:
+        print('  FAIL: no files match')
+        return None
+    base = defaultdict(list)
+    for p in files:
+        base[os.path.basename(p)].append(p)
+    dup_base = {b: ps for b, ps in base.items() if len(ps) > 1}
+    if dup_base:
+        b, ps = next(iter(dup_base.items()))
+        print(f'  WARN: {len(dup_base)} file basenames occur in more than one directory, e.g. {b}: {ps}')
+
+    ev_seen, sub_file = set(), defaultdict(set)
+    n_ev = n_dup_ev = 0
+    pot_hdr = pot_hist = ev_hist = 0.0
+    hist_missing = 0
+    spills = offspills = 0.0
+    ismc = set()
+    runs = defaultdict(lambda: dict(events=0, subruns=set(), pot=0.0, spills=0.0))
+    bad = []
+    for i, p in enumerate(files):
+        try:
+            d, hp, he = read_file(p)
+        except Exception as e:  # report and carry on: a broken file is itself a finding
+            bad.append((p, f'{type(e).__name__}: {e}'))
+            continue
+        if hp is None:
+            hist_missing += 1
+        else:
+            pot_hist += hp
+            ev_hist += he or 0.0
+        first = d['first'].astype(bool)
+        pot_hdr += float(d['pot'][first].sum())
+        if 'nbnb' in d:
+            spills += float(d['nbnb'].sum())
+        if 'noffbnb' in d:
+            offspills += float(d['noffbnb'].sum())
+        if 'ismc' in d:
+            ismc.update(np.unique(d['ismc']).tolist())
+        for r, s, e in zip(d['run'].tolist(), d['subrun'].tolist(), d['evt'].tolist()):
+            key = (r, s, e)
+            if key in ev_seen:
+                n_dup_ev += 1
+            else:
+                ev_seen.add(key)
+            sub_file[(r, s)].add(i)
+            runs[r]['events'] += 1
+            runs[r]['subruns'].add(s)
+        for r, pt in zip(d['run'][first].tolist(), d['pot'][first].tolist()):
+            runs[r]['pot'] += pt
+        if 'nbnb' in d:
+            for r, sp in zip(d['run'].tolist(), d['nbnb'].tolist()):
+                runs[r]['spills'] += sp
+        n_ev += len(d['run'])
+        if (i + 1) % 200 == 0:
+            print(f'  ... {i + 1}/{len(files)} files')
+
+    multi = {k: v for k, v in sub_file.items() if len(v) > 1}
+    print(f'  files read {len(files) - len(bad)}, unreadable {len(bad)}')
+    for p, why in bad[:5]:
+        print(f'    {p}: {why}')
+    print(f'  ismc {sorted(ismc)}')
+    print(f'  events {n_ev}, unique (run,subrun,evt) {len(ev_seen)}, duplicates {n_dup_ev}')
+    print(f'  runs {len(runs)}, unique (run,subrun) {len(sub_file)}, subruns in >1 file {len(multi)}')
+    if multi:
+        k, v = next(iter(multi.items()))
+        print(f'    e.g. run {k[0]} subrun {k[1]} in files {[files[j] for j in sorted(v)]}')
+    print(f'  POT  sum(hdr.pot, first-in-subrun) = {pot_hdr:.6g}   sum(TotalPOT) = {pot_hist:.6g}'
+          f'{f"  ({hist_missing} files without TotalPOT)" if hist_missing else ""}')
+    if pot_hist > 0 and pot_hdr > 0 and abs(pot_hdr / pot_hist - 1) > 0.01:
+        print(f'  WARN: the two POT sums differ by {pot_hdr / pot_hist - 1:+.2%}')
+    if ev_hist:
+        print(f'  sum(TotalEvents) = {ev_hist:.6g} (vs {n_ev} recTree entries)')
+    if spills:
+        print(f'  on-beam spills sum(nbnbinfo) = {spills:.6g}; POT/spill = {pot_hdr / spills:.4g}')
+    if offspills:
+        print(f'  off-beam spills sum(noffbeambnb) = {offspills:.6g}')
+    if n_ev:
+        print(f'  POT/event = {pot_hdr / n_ev:.4g}')
+
+    os.makedirs(out, exist_ok=True)
+    path = os.path.join(out, f'{name}_runs.csv')
+    with open(path, 'w', newline='') as fh:
+        w = csv.writer(fh)
+        cols = ['run', 'events', 'subruns', 'pot', 'spills']
+        if full:
+            cols += ['full_pot', 'pot_fraction', 'full_spills', 'spill_fraction']
+        w.writerow(cols)
+        fr = []
+        for r in sorted(runs):
+            x = runs[r]
+            row = [r, x['events'], len(x['subruns']), f'{x["pot"]:.6g}', f'{x["spills"]:.6g}']
+            if full:
+                fp, fs = full.get(r, (None, None))
+                pf = x['pot'] / fp if fp else None
+                sf = x['spills'] / fs if fs else None
+                if pf is not None:
+                    fr.append(pf)
+                row += [fp, '' if pf is None else f'{pf:.4f}', fs, '' if sf is None else f'{sf:.4f}']
+            w.writerow(row)
+    print(f'  wrote {path}')
+    if full:
+        fr = np.array(fr)
+        in_full = sum(1 for r in runs if r in full)
+        absent = [r for r in full if r not in runs]
+        print(f'  vs full-run list: {in_full}/{len(runs)} sample runs listed; {len(absent)} full runs absent from the sample')
+        if len(fr):
+            q = np.percentile(fr, [5, 50, 95])
+            tot_full = sum(v[0] for v in full.values() if v[0])
+            print(f'  per-run POT fraction: median {q[1]:.3f}, 5-95% [{q[0]:.3f}, {q[2]:.3f}], '
+                  f'>0.5 in {(fr > 0.5).sum()} runs; total {pot_hdr:.4g} / {tot_full:.4g} = {pot_hdr / tot_full:.4f}')
+    return dict(name=name, files=len(files), events=n_ev, unique=len(ev_seen), dup=n_dup_ev,
+                subruns=len(sub_file), multi=len(multi), pot_hdr=pot_hdr, pot_hist=pot_hist, spills=spills)
+
+
+def samples_from_toml(path):
+    """Enabled [[sample]] name/path pairs of a selection toml (no toml library needed)."""
+    out, cur = [], None
+    for line in open(path):
+        s = line.split('#', 1)[0].strip()
+        if s == '[[sample]]':
+            if cur:
+                out.append(cur)
+            cur = {}
+        elif cur is not None and '=' in s:
+            k, v = (x.strip() for x in s.split('=', 1))
+            if k in ('name', 'path', 'disable'):
+                cur[k] = v.strip('"\'')
+        elif s.startswith('[') and cur is not None:
+            out.append(cur)
+            cur = None
+    if cur:
+        out.append(cur)
+    return [(c['name'], c['path']) for c in out if 'path' in c and c.get('disable', 'false') != 'true']
+
+
+def read_full(path):
+    full = {}
+    with open(path) as fh:
+        for row in csv.DictReader(fh):
+            full[int(row['run'])] = (float(row['pot']), float(row['spills']) if row.get('spills') else None)
+    return full
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0],
+                                 formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
+    ap.add_argument('samples', nargs='*', help="name='glob' pairs")
+    ap.add_argument('--samples-from', help='take the enabled [[sample]]s of a selection toml')
+    ap.add_argument('--full-run-pot', help='CSV run,pot[,spills] of the full run set (external, e.g. beam files)')
+    ap.add_argument('--full-for', default='onbeam', help='sample names (substring) to compare with --full-run-pot')
+    ap.add_argument('--max-files', type=int, help='read only the first N files of each sample (quick look)')
+    ap.add_argument('--out', default='pot_audit')
+    a = ap.parse_args(argv)
+    pairs = [tuple(s.split('=', 1)) for s in a.samples]
+    if a.samples_from:
+        pairs += samples_from_toml(a.samples_from)
+    if not pairs:
+        ap.error('no samples given')
+    full = read_full(a.full_run_pot) if a.full_run_pot else None
+    rows = []
+    for name, pat in pairs:
+        files = glob.glob(pat)
+        if a.max_files:
+            files = sorted(files)[:a.max_files]
+        r = audit(re.sub(r'\W', '_', name), files, a.out, full if full and a.full_for in name else None)
+        if r:
+            rows.append(r)
+    print(f'\n{"sample":>16} {"files":>6} {"events":>10} {"dup ev":>7} {"subruns":>8} {"sub>1f":>7} '
+          f'{"POT(hdr)":>11} {"POT(hist)":>11} {"spills":>10}')
+    for r in rows:
+        print(f'{r["name"]:>16} {r["files"]:6d} {r["events"]:10d} {r["dup"]:7d} {r["subruns"]:8d} {r["multi"]:7d} '
+              f'{r["pot_hdr"]:11.4g} {r["pot_hist"]:11.4g} {r["spills"]:10.4g}')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
