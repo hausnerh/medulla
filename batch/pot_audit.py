@@ -111,7 +111,9 @@ def audit(name, files, out, full=None):
         b, ps = next(iter(dup_base.items()))
         print(f'  WARN: {len(dup_base)} file basenames occur in more than one directory, e.g. {b}: {ps}')
 
-    ev_seen, sub_file = set(), defaultdict(set)
+    ev_seen, sub_file = {}, defaultdict(set)   # ev_seen: (run,subrun,evt) -> index of first file holding it
+    dup_pairs = defaultdict(int)                 # (first file, later file) -> shared events
+    file_nev, file_pot = {}, {}
     n_ev = n_dup_ev = 0
     pot_hdr = pot_hist = ev_hist = 0.0
     hist_missing = 0
@@ -132,6 +134,8 @@ def audit(name, files, out, full=None):
             ev_hist += he or 0.0
         first = d['first'].astype(bool)
         pot_hdr += float(d['pot'][first].sum())
+        file_nev[i] = len(d['run'])
+        file_pot[i] = float(d['pot'][first].sum())
         if 'nbnb' in d:
             spills += float(d['nbnb'].sum())
         if 'noffbnb' in d:
@@ -140,10 +144,12 @@ def audit(name, files, out, full=None):
             ismc.update(np.unique(d['ismc']).tolist())
         for r, s, e in zip(d['run'].tolist(), d['subrun'].tolist(), d['evt'].tolist()):
             key = (r, s, e)
-            if key in ev_seen:
-                n_dup_ev += 1
+            j = ev_seen.get(key)
+            if j is None:
+                ev_seen[key] = i
             else:
-                ev_seen.add(key)
+                n_dup_ev += 1
+                dup_pairs[(j, i)] += 1
             sub_file[(r, s)].add(i)
             runs[r]['events'] += 1
             runs[r]['subruns'].add(s)
@@ -163,9 +169,25 @@ def audit(name, files, out, full=None):
     print(f'  ismc {sorted(ismc)}')
     print(f'  events {n_ev}, unique (run,subrun,evt) {len(ev_seen)}, duplicates {n_dup_ev}')
     print(f'  runs {len(runs)}, unique (run,subrun) {len(sub_file)}, subruns in >1 file {len(multi)}')
-    if multi:
+    if multi and ismc == {True}:
+        print('    (MC: jobs reuse run/subrun numbers, so this check does not apply; POT is counted per file)')
+    elif multi:
         k, v = next(iter(multi.items()))
-        print(f'    e.g. run {k[0]} subrun {k[1]} in files {[files[j] for j in sorted(v)]}')
+        print(f'    e.g. run {k[0]} subrun {k[1]} in {len(v)} files, first 3: {[files[j] for j in sorted(v)[:3]]}')
+    dup_pot = 0.0
+    if dup_pairs:
+        whole = [(j, i, n) for (j, i), n in dup_pairs.items() if n == file_nev[i]]
+        dup_pot = sum(file_pot[i] for _, i, _ in whole)
+        print(f'  duplicated events span {len(dup_pairs)} file pairs; {len(whole)} later files are complete copies '
+              f'(their POT {dup_pot:.4g} = {dup_pot / pot_hdr if pot_hdr else 0:.3%} of the total is counted twice)')
+        os.makedirs(out, exist_ok=True)
+        dpath = os.path.join(out, f'{name}_dup_files.csv')
+        with open(dpath, 'w', newline='') as fh:
+            w = csv.writer(fh)
+            w.writerow(['first_file', 'later_file', 'shared_events', 'later_file_events', 'later_file_pot'])
+            for (j, i), n in sorted(dup_pairs.items(), key=lambda kv: -kv[1]):
+                w.writerow([files[j], files[i], n, file_nev[i], f'{file_pot[i]:.6g}'])
+        print(f'  wrote {dpath}')
     print(f'  POT  sum(hdr.pot, first-in-subrun) = {pot_hdr:.6g}   sum(TotalPOT) = {pot_hist:.6g}'
           f'{f"  ({hist_missing} files without TotalPOT)" if hist_missing else ""}')
     if pot_hist > 0 and pot_hdr > 0 and abs(pot_hdr / pot_hist - 1) > 0.01:
@@ -211,7 +233,7 @@ def audit(name, files, out, full=None):
             print(f'  per-run POT fraction: median {q[1]:.3f}, 5-95% [{q[0]:.3f}, {q[2]:.3f}], '
                   f'>0.5 in {(fr > 0.5).sum()} runs; total {pot_hdr:.4g} / {tot_full:.4g} = {pot_hdr / tot_full:.4f}')
     return dict(name=name, files=len(files), events=n_ev, unique=len(ev_seen), dup=n_dup_ev,
-                subruns=len(sub_file), multi=len(multi), pot_hdr=pot_hdr, pot_hist=pot_hist, spills=spills)
+                subruns=len(sub_file), multi=len(multi), dup_pot=dup_pot, pot_hdr=pot_hdr, pot_hist=pot_hist, spills=spills)
 
 
 def samples_from_toml(path):

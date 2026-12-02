@@ -51,6 +51,17 @@ def test_reprocessed_copy_is_caught(tmp_path, capsys):
     assert r['pot_hdr'] == pytest.approx(4e17, rel=1e-6)  # POT doubles along with the events
     out = capsys.readouterr().out
     assert 'occur in more than one directory' in out and 'subruns in >1 file 2' in out
+    assert r['dup_pot'] == pytest.approx(2e17, rel=1e-6) and '1 later files are complete copies' in out
+
+
+def test_partial_event_collision_is_not_a_copy(tmp_path, capsys):
+    write_caf(str(tmp_path / 'a/1/f1.root'), 10, [1, 2])
+    write_caf(str(tmp_path / 'a/2/f2.root'), 10, [2, 3])   # shares subrun 2 only
+    r = PA.audit('s', [str(p) for p in tmp_path.glob('a/*/*.root')], str(tmp_path / 'out'))
+    assert r['dup'] == 3 and r['dup_pot'] == 0.0
+    assert '0 later files are complete copies' in capsys.readouterr().out
+    rows = list(csv.DictReader(open(tmp_path / 'out/s_dup_files.csv')))
+    assert len(rows) == 1 and rows[0]['shared_events'] == '3'
 
 
 def test_per_run_fraction(tmp_path, capsys):
