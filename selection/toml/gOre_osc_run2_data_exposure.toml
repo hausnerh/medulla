@@ -34,7 +34,7 @@ name = "events"
 sim_only = false
 mode = "event"
 cut = [
-    { name = "no_cut", type = "event" },
+    { name = "data_quality_cut", type = "event", decrements_exposure = true },  # good runs only, as the selection trees
 ]
 branch = [
     { name = "is_first_in_subrun", type = "event" },

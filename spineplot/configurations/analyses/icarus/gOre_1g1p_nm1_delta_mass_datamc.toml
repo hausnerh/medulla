@@ -3,11 +3,11 @@
 # single_proton) + pi0_rejection with the Δ-mass window OPENED
 # (delta_mass_halfwidth -> 1e6), the OTHER pi0 sub-cuts (single-photon, γ softmax,
 # proton softmax) still live. So reco_delta_mass_P spans the full range around the
-# real 1232 ± 59.7 MeV window IN THE SIGNAL REGION.
+# real 1232 ± 95 MeV window IN THE SIGNAL REGION.
 #
 # This is the SIGNAL N-1 — same true_category / selected_icarus_1g1p style as the
-# signal stages, and it uses the NOMINAL cut mode (no sideband_allow_leptons, no
-# loosened 0.999). It is additive and shares nothing with the CC / non-fiducial
+# signal stages, and it uses the NOMINAL cut mode (no sideband_allow_leptons).
+# It is additive and shares nothing with the CC / non-fiducial
 # sideband N-1 configs. e/γ separation is not applied (pi0-stage N-1).
 # yrange is a float (1.4) => auto-scale to 1.4× the tallest bin.
 

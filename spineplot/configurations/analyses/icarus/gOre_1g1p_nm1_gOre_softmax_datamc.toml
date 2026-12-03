@@ -3,12 +3,12 @@
 # single_proton) + pi0_rejection with the γ primary_softmax test DISABLED
 # (threshold -> -1), the OTHER pi0 sub-cuts (single-photon, proton softmax,
 # Δmass window) still live. So the reco_leading_primary_gOre_primary_softmax axis
-# spans both sides of the real 0.9991 cut IN THE SIGNAL REGION: NC Δ→Nγ 1γ1p
+# spans both sides of the real 0.9985 cut IN THE SIGNAL REGION: NC Δ→Nγ 1γ1p
 # (cat 0) should pile up in the top bin (keep), close background below (reject).
 #
 # This is the SIGNAL N-1 — same true_category / selected_icarus_1g1p style as the
-# signal stages, and it uses the NOMINAL cut mode (no sideband_allow_leptons, no
-# loosened 0.999). It is additive and shares nothing with the CC / non-fiducial
+# signal stages, and it uses the NOMINAL cut mode (no sideband_allow_leptons).
+# It is additive and shares nothing with the CC / non-fiducial
 # sideband N-1 configs. e/γ separation is not applied (pi0-stage N-1).
 # yrange is a float (1.4) => auto-scale to 1.4× the tallest bin.
 

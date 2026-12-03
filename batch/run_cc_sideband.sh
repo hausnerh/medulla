@@ -134,9 +134,11 @@ Usage: $0 [--signal|--sideband] [--resume PROJECT_DIR] [--plots-only [SYS_ROOT]]
                          and stop (no plots). Use after a --select-only run.
   --offbeam-exposure ROOT
                          Merged output of gOre_osc_run2_data_exposure.toml. After
-                         the hadd, fill the off-beam Livetime (empty in ReCAF2026
-                         off-beam headers) with its sum(gate_delta), after
-                         batch/offbeam_gates.py cross-checks it (see that script).
+                         the hadd, set the good-run data exposure: on-beam POT and
+                         Livetime from the selection's <tree>_exposure trees
+                         (data_quality_cut), and the off-beam Livetime (empty in
+                         ReCAF2026 headers) from its sum(gate_delta), after
+                         batch/offbeam_gates.py cross-checks them (see that script).
   --skip-plots REGEX     Don't launch (or retrieve) plot configs whose name matches
                          REGEX (bash =~), e.g. --skip-plots stage1 to leave out the
                          slow nonfid_NgNp_stage1 job. *_stage1_* jobs otherwise get
@@ -342,22 +344,33 @@ check_merged_exposure(){
     fi
 }
 
-# ReCAF2026 off-beam headers carry no gate count, so the merged off-beam
-# Livetime is 0. Recover it as sum(gate_delta) from the exposure-only run
-# (offbeam_gates.py refuses unless event counts match this selection and the
-# on-beam gate_delta reproduces the on-beam spill-info Livetime), then write it
-# into events/offbeam/Livetime; run_systematics copies it into the sys ROOT.
+# Data exposure for the good runs. The selection trees apply data_quality_cut
+# with decrements_exposure, so the good-run on-beam POT and livetime are in the
+# <tree>_exposure trees, while the POT/Livetime histograms still hold the header
+# totals of every run. ReCAF2026 off-beam headers carry no gate count at all, so
+# the off-beam Livetime is recovered as sum(gate_delta) from the exposure-only
+# run (good runs only too). offbeam_gates.py refuses unless the exposure trees
+# agree, the event counts match this selection, and the on-beam gate_delta
+# reproduces the on-beam good-run livetime. The three values are written into
+# events/{onbeam,offbeam}/{POT,Livetime}; run_systematics copies them into the
+# sys ROOT.
+set_hist(){ # sample hist value
+    local out
+    out=$(SL7RUN "root -l -b -q 'batch/set_livetime.C(\"$SEL_HADD\",\"$1\",$3,\"$2\")'" 2>&1)
+    echo "$out" | grep SET_LIVETIME | sed 's/^/  /' | tee -a "$LOGFILE"
+    echo "$out" | grep -q SET_LIVETIME_OK
+}
 apply_offbeam_exposure(){
-    local out v
+    local out v pot lt
     [[ -s "$OFFBEAM_EXPOSURE" ]] || { log "--offbeam-exposure file not found: $OFFBEAM_EXPOSURE"; return 1; }
     out=$(SL7RUN "python3 batch/offbeam_gates.py '$OFFBEAM_EXPOSURE' '$SEL_HADD'" 2>&1)
     echo "$out" | sed 's/^/  /' | tee -a "$LOGFILE"
     v=$(echo "$out" | awk '/^OFFBEAM_LIVETIME /{print $2}')
-    [[ -n "$v" ]] || { log "offbeam_gates.py did not validate the off-beam gate count (see above)"; return 1; }
-    out=$(SL7RUN "root -l -b -q 'batch/set_livetime.C(\"$SEL_HADD\",\"offbeam\",$v)'" 2>&1)
-    echo "$out" | grep SET_LIVETIME | sed 's/^/  /' | tee -a "$LOGFILE"
-    echo "$out" | grep -q SET_LIVETIME_OK || return 1
-    log "off-beam Livetime set to $v gates (sum gate_delta) in $SEL_HADD"
+    pot=$(echo "$out" | awk '/^ONBEAM_POT /{print $2}')
+    lt=$(echo "$out" | awk '/^ONBEAM_LIVETIME /{print $2}')
+    [[ -n "$v" && -n "$pot" && -n "$lt" ]] || { log "offbeam_gates.py did not validate the data exposure (see above)"; return 1; }
+    set_hist onbeam POT "$pot" && set_hist onbeam Livetime "$lt" && set_hist offbeam Livetime "$v" || return 1
+    log "good-run exposure set in $SEL_HADD: onbeam POT $pot, onbeam Livetime $lt, offbeam Livetime $v (sum gate_delta)"
 }
 
 # report which stage event trees exist under events/full/ for the active mode

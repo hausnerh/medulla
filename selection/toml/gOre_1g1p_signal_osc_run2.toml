@@ -30,18 +30,18 @@ photon_vertex_resolution = 150
 split_dist_max = 200 # cm, search radius for split-pi0 showers (split_veto_gOre.h)
 flash_pe_neutron_scaling = 0.019
 angle_neutron_scaling    = 1.31
-# pi0 rejection thresholds
-gOre_primary_softmax_min   = 0.999100
-# Sideband-only photon primary-softmax threshold. The nominal 0.9991 cut is so
-# tight it leaves ~0 DATA (onbeam) events in the pi0-rejection sideband stages
-# (10% box), so there is nothing to compare MC against. Loosen it to 0.999 for
-# the SIDEBAND pi0_rejection cuts only (cc_Xg1p + nonfid_NgNp), keeping ~40
-# stage-1 events so the shower photon-ID can be validated with data. The SIGNAL
-# selection (selected_1g1p_stage2/3) still uses gOre_primary_softmax_min above.
-gOre_primary_softmax_sideband = 0.999000
+# pi0 rejection thresholds (2D re-tune, gore_cut_opt.py --fom sigma_x --bkg-syst 0.2 at 5.6e20 POT;
+# adopted 2026-12-01, was 0.9991 / 59.7 MeV)
+gOre_primary_softmax_min   = 0.998500
+# Sideband photon primary-softmax threshold. It was loosened to 0.999 when the
+# signal cut was 0.9991, which left ~0 data events in the sideband pi0-rejection
+# stages. The re-tuned signal cut (0.9985, 2026-12-01) is looser than that, so
+# the sideband now uses the same value: the sideband validates the signal cuts
+# as they are. Kept as its own parameter in case the sideband needs it again.
+gOre_primary_softmax_sideband = 0.998500
 proton_primary_softmax_min = 0.951300
 delta_mass_center          = 1232.0
-delta_mass_halfwidth       = 59.700000
+delta_mass_halfwidth       = 95.000000
 # e/γ separation thresholds
 start_dedx_min          = 4.070000
 axial_spread_min        = -0.500000
@@ -266,6 +266,7 @@ cut = [
   { name = "flash_cut",       type = "reco", parameters = [ "@flash_low_t", "@flash_high_t" ] },
   { name = "gOre_topology",   type = "reco", parameters = [ "@gOre_threshold", "@muon_threshold", "@pion_threshold" ] },
   { name = "single_proton",   type = "reco", parameters = [ "@proton_threshold" ] },
+  { name = "data_quality_cut", type = "event", decrements_exposure = true },  # Run 2 good-run list (utilities.h); removes bad-run POT/livetime from <tree>_exposure
 ]
 branch = [
   # MC Truth
@@ -343,6 +344,7 @@ cut = [
   { name = "gOre_topology",   type = "reco", parameters = [ "@gOre_threshold", "@muon_threshold", "@pion_threshold" ] },
   { name = "single_proton",   type = "reco", parameters = [ "@proton_threshold" ] },
   { name = "pi0_rejection",   type = "reco", parameters = [ "@gOre_primary_softmax_min", "@proton_primary_softmax_min", "@delta_mass_center", "@delta_mass_halfwidth" ] },
+  { name = "data_quality_cut", type = "event", decrements_exposure = true },  # Run 2 good-run list (utilities.h); removes bad-run POT/livetime from <tree>_exposure
 ]
 branch = [
   { name = "cc",               type = "mctruth" },
@@ -414,6 +416,7 @@ cut = [
   { name = "single_proton",      type = "reco", parameters = [ "@proton_threshold" ] },
   { name = "pi0_rejection",      type = "reco", parameters = [ "@gOre_primary_softmax_min", "@proton_primary_softmax_min", "@delta_mass_center", "@delta_mass_halfwidth" ] },
   { name = "egamma_separation",  type = "reco", parameters = [ "@start_dedx_min", "@axial_spread_min", "@directional_spread_max", "@photon_softmax_min" ] },
+  { name = "data_quality_cut", type = "event", decrements_exposure = true },  # Run 2 good-run list (utilities.h); removes bad-run POT/livetime from <tree>_exposure
 ]
 branch = [
   { name = "cc",               type = "mctruth" },
@@ -477,8 +480,8 @@ branch = [
 # with ONE sub-cut neutralised, so the freed variable spans both sides of its
 # real threshold IN THE SIGNAL REGION. These use the SIGNAL cut mode — 4-param
 # pi0_rejection (no @sideband_allow_leptons, so the no-charged-lepton is_valid
-# gate stays on) and the NOMINAL @gOre_primary_softmax_min (0.9991), NOT the
-# loosened sideband 0.999 — so they are a faithful N-1 of the real selection and
+# gate stays on) and the NOMINAL @gOre_primary_softmax_min — so they are a
+# faithful N-1 of the real selection and
 # do not touch / inherit anything from the CC or non-fiducial sideband trees.
 # e/γ separation is not applied (pi0-stage N-1), matching the sideband N-1 pattern.
 # -----------------------------------------------------------------------------
@@ -495,6 +498,7 @@ cut = [
   { name = "gOre_topology",   type = "reco", parameters = [ "@gOre_threshold", "@muon_threshold", "@pion_threshold" ] },
   { name = "single_proton",   type = "reco", parameters = [ "@proton_threshold" ] },
   { name = "pi0_rejection",   type = "reco", parameters = [ "@gOre_primary_softmax_off", "@proton_primary_softmax_min", "@delta_mass_center", "@delta_mass_halfwidth" ] },
+  { name = "data_quality_cut", type = "event", decrements_exposure = true },  # Run 2 good-run list (utilities.h); removes bad-run POT/livetime from <tree>_exposure
 ]
 branch = [
   { name = "cc",               type = "mctruth" },
@@ -546,6 +550,7 @@ cut = [
   { name = "gOre_topology",   type = "reco", parameters = [ "@gOre_threshold", "@muon_threshold", "@pion_threshold" ] },
   { name = "single_proton",   type = "reco", parameters = [ "@proton_threshold" ] },
   { name = "pi0_rejection",   type = "reco", parameters = [ "@gOre_primary_softmax_min", "@proton_primary_softmax_min", "@delta_mass_center", "@delta_mass_halfwidth_off" ] },
+  { name = "data_quality_cut", type = "event", decrements_exposure = true },  # Run 2 good-run list (utilities.h); removes bad-run POT/livetime from <tree>_exposure
 ]
 branch = [
   { name = "cc",               type = "mctruth" },
