@@ -1,0 +1,32 @@
+"""Tests for batch/gore_style.py against the real spineplot styles.toml."""
+import os
+import sys
+
+import pytest
+
+mpl = pytest.importorskip('matplotlib')
+mpl.use('Agg')
+sys.path.insert(0, os.path.dirname(__file__))
+import gore_style as GS  # noqa: E402
+
+
+def test_gore_styles_carry_the_analysis_label():
+    for name in (GS.SIGNAL, GS.CC_SIDEBAND, GS.NONFID_SIDEBAND):
+        assert GS.label(name) == r'$\bf{ICARUS}$ Analysis In-Progress'
+    assert GS.label(simulation=True) == r'$\bf{ICARUS}$ Simulation Analysis In-Progress'
+
+
+def test_decorate_draws_title_orange_mark_and_pot():
+    with GS.use():
+        fig, ax = GS.figure()
+        ax.set_xlim(0, 1)
+        ax.set_ylim(0, 10)
+        GS.decorate(fig, ax, pot=1.97358e19)
+        assert mpl.rcParams['axes.titlesize'] == 36                   # muon2024 sheet is active
+    texts = {t.get_text(): t for t in ax.texts}
+    mark = texts[GS.label()]
+    assert mark.get_color() == '#d67a11' and mark.get_fontsize() == 14
+    assert r'1.97$\times 10^{19}$ POT' in texts
+    assert fig._suptitle.get_text() == GS.get()['title']
+    assert list(fig.get_size_inches()) == [9.0, 6.0]
+    assert mpl.rcParams['axes.titlesize'] != 36                       # and undone after the block
