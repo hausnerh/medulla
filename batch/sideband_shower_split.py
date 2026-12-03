@@ -103,7 +103,7 @@ PI0_LABELS = {i: GROUPS[i][0] for i in LEGACY_LABELS}
 SHOWN = list(range(len(GROUPS)))
 SHORT = ['1g', '1e', 'multi', 'pi0 in', 'pi0 out', 'oth sec', 'oth nu', 'cosmic', 'dirt']
 KE = 'reco_leading_primary_gOre_shower_ke'
-PRELIM = 'ICARUS Analysis In-Progress'
+STYLE = 'selected_icarus_nonfid_NgNp'   # spineplot styles.toml, via batch/gore_style.py
 
 
 def plain(label):
@@ -745,71 +745,66 @@ def plots(mc, on, p_mc, p_on, specs, out, pot_on, region, band=None):
     import matplotlib.transforms as mtransforms
     import warnings
     warnings.filterwarnings('ignore', message='The figure layout has changed to tight')
-    here = os.path.dirname(os.path.abspath(__file__))
-    sheet = os.path.join(here, '..', 'spineplot', 'styles', 'muon2024.mplstyle')
-    if os.path.exists(sheet):
-        plt.style.use(sheet)
-    w_all = mc['w'].to_numpy(dtype=float)
-    for sp in specs:
-        c, edges = sp['c'], sp['edges']
-        m_mc, m_on = job_mask(sp['kind'], sp['j'], p_mc), job_mask(sp['kind'], sp['j'], p_on)
-        lines = c.get('lines', [])
-        d = os.path.join(out, sp['sub'])
-        os.makedirs(d, exist_ok=True)
-        fig, ax = plt.subplots(figsize=(10, 7.5))
-        lo, hi = edges[0], edges[-1]
-        sel, dsel = mc[m_mc], on[m_on]
-        xs, ws = [], []
-        for i in range(len(GROUPS)):
-            s = sel[sel['g'] == i]
-            xs.append(np.clip(s[c['var']].to_numpy(dtype=float), lo, hi - 1e-9 * (hi - lo)))
-            ws.append(s['w'].to_numpy(dtype=float))
-        keep = [i for i in range(len(GROUPS)) if ws[i].sum() > 0]
-        if keep:
-            ax.hist([xs[i] for i in keep], bins=edges, weights=[ws[i] for i in keep], stacked=True,
-                    histtype='barstacked', color=[GROUPS[i][1] for i in keep],
-                    label=[f'{GROUPS[i][0]} ({ws[i].sum():.1f})' for i in keep])
-        # uncertainty band on the MC total
-        bi = bin_index(sel[c['var']].to_numpy(dtype=float), edges)
-        ok = bi >= 0
-        nb = len(edges) - 1
-        tot = np.bincount(bi[ok], weights=w_all[m_mc][ok], minlength=nb)
-        var = np.bincount(bi[ok], weights=w_all[m_mc][ok] ** 2, minlength=nb)
-        what = 'MC stat.'
-        key = (sp['sub'], c['var'])
-        if band is not None and key in band['var']:
-            var = var + band['var'][key]
-            what = 'MC stat. + flux/xsec syst.'
-        err = np.sqrt(var)
-        if tot.sum() > 0:
-            ax.bar(0.5 * (edges[1:] + edges[:-1]), 2 * err, width=np.diff(edges), bottom=tot - err, color='none',
-                   edgecolor='dimgray', hatch='////', linewidth=0, label=what)
-        x_on = np.clip(dsel[c['var']].to_numpy(dtype=float), lo, hi - 1e-9 * (hi - lo))
-        k = np.histogram(x_on, edges)[0]
-        ctr = 0.5 * (edges[1:] + edges[:-1])
-        ax.errorbar(ctr, k, yerr=np.sqrt(k), fmt='o', color='k', ms=4, label=f'Data (BNB) ({k.sum()})')
-        ax.set_xlim(lo, min(hi, c['range'][1]) if c['range'][1] > lo else hi)  # don't show past e.g. softmax = 1
-        ax.set_ylim(0, 1.5 * max(ax.get_ylim()[1], 1.0))
-        trans = mtransforms.blended_transform_factory(ax.transData, ax.transAxes)
-        span = 0.06 * (hi - lo)
-        for n, (x, side) in enumerate(lines):
-            ax.axvline(x, color='r', ls='--', label='cut (arrow: kept)' if n == 0 else None)
-            x0, x1 = ax.get_xlim()
-            room = (x1 - x) if side > 0 else (x - x0)
-            ax.annotate('', xy=(x + side * min(span, 0.9 * room), 0.6), xytext=(x, 0.6), xycoords=trans,
-                        textcoords=trans,
-                        arrowprops=dict(arrowstyle='->', color='r', lw=2))
-        ax.set_xlabel(c['xlabel'])
-        ax.set_ylabel('Candidates')
-        ax.text(0.0, 1.01, PRELIM, transform=ax.transAxes, ha='left', va='bottom', color='red',
-                fontweight='bold', fontsize='medium')
-        ax.text(1.0, 1.01, f'{pot_on:.2e} POT', transform=ax.transAxes, ha='right', va='bottom', fontsize='medium')
-        ax.legend(loc='upper right', fontsize='x-small', frameon=False, title=f'{region}\n{sp["stage"]}',
-                  title_fontsize='x-small')
-        fig.tight_layout()
-        for ext in ('png', 'pdf'):
-            fig.savefig(os.path.join(d, f'{c["var"]}.{ext}'))
-        plt.close(fig)
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import gore_style as GS
+    with GS.use(STYLE):                      # sheet scoped to the plots; no global rcParams change
+        w_all = mc['w'].to_numpy(dtype=float)
+        for sp in specs:
+            c, edges = sp['c'], sp['edges']
+            m_mc, m_on = job_mask(sp['kind'], sp['j'], p_mc), job_mask(sp['kind'], sp['j'], p_on)
+            lines = c.get('lines', [])
+            d = os.path.join(out, sp['sub'])
+            os.makedirs(d, exist_ok=True)
+            fig, ax = GS.figure(STYLE)
+            lo, hi = edges[0], edges[-1]
+            sel, dsel = mc[m_mc], on[m_on]
+            xs, ws = [], []
+            for i in range(len(GROUPS)):
+                s = sel[sel['g'] == i]
+                xs.append(np.clip(s[c['var']].to_numpy(dtype=float), lo, hi - 1e-9 * (hi - lo)))
+                ws.append(s['w'].to_numpy(dtype=float))
+            keep = [i for i in range(len(GROUPS)) if ws[i].sum() > 0]
+            if keep:
+                ax.hist([xs[i] for i in keep], bins=edges, weights=[ws[i] for i in keep], stacked=True,
+                        histtype='barstacked', color=[GROUPS[i][1] for i in keep],
+                        label=[f'{GROUPS[i][0]} ({ws[i].sum():.1f})' for i in keep])
+            # uncertainty band on the MC total
+            bi = bin_index(sel[c['var']].to_numpy(dtype=float), edges)
+            ok = bi >= 0
+            nb = len(edges) - 1
+            tot = np.bincount(bi[ok], weights=w_all[m_mc][ok], minlength=nb)
+            var = np.bincount(bi[ok], weights=w_all[m_mc][ok] ** 2, minlength=nb)
+            what = 'MC stat.'
+            key = (sp['sub'], c['var'])
+            if band is not None and key in band['var']:
+                var = var + band['var'][key]
+                what = 'MC stat. + flux/xsec syst.'
+            err = np.sqrt(var)
+            if tot.sum() > 0:
+                ax.bar(0.5 * (edges[1:] + edges[:-1]), 2 * err, width=np.diff(edges), bottom=tot - err, color='none',
+                       edgecolor='dimgray', hatch='////', linewidth=0, label=what)
+            x_on = np.clip(dsel[c['var']].to_numpy(dtype=float), lo, hi - 1e-9 * (hi - lo))
+            k = np.histogram(x_on, edges)[0]
+            ctr = 0.5 * (edges[1:] + edges[:-1])
+            ax.errorbar(ctr, k, yerr=np.sqrt(k), fmt='o', color='k', ms=4, label=f'Data (BNB) ({k.sum()})')
+            ax.set_xlim(lo, min(hi, c['range'][1]) if c['range'][1] > lo else hi)  # don't show past e.g. softmax = 1
+            ax.set_ylim(0, 1.5 * max(ax.get_ylim()[1], 1.0))
+            trans = mtransforms.blended_transform_factory(ax.transData, ax.transAxes)
+            span = 0.06 * (hi - lo)
+            for n, (x, side) in enumerate(lines):
+                ax.axvline(x, color='r', ls='--', label='cut (arrow: kept)' if n == 0 else None)
+                x0, x1 = ax.get_xlim()
+                room = (x1 - x) if side > 0 else (x - x0)
+                ax.annotate('', xy=(x + side * min(span, 0.9 * room), 0.6), xytext=(x, 0.6), xycoords=trans,
+                            textcoords=trans,
+                            arrowprops=dict(arrowstyle='->', color='r', lw=2))
+            ax.set_xlabel(c['xlabel'])
+            ax.set_ylabel('Candidates')
+            GS.decorate(fig, ax, STYLE, pot=pot_on)
+            ax.legend(loc='upper right', title=f'{region}\n{sp["stage"]}')   # sheet's 12 pt, as spineplot
+            for ext in ('png', 'pdf'):
+                fig.savefig(os.path.join(d, f'{c["var"]}.{ext}'))
+            plt.close(fig)
 
 
 if __name__ == '__main__':

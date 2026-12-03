@@ -70,11 +70,15 @@ def label(name=SIGNAL, simulation=False):
     return text
 
 
+def sheet(name=SIGNAL):
+    """Path of the style's .mplstyle sheet (muon2024), for plt.style.use."""
+    return os.path.join(SPINE, get(name)['style_sheet'])
+
+
 @contextlib.contextmanager
 def use(name=SIGNAL):
-    """Apply the style's .mplstyle sheet (muon2024) for the duration of the block."""
-    sheet = os.path.join(SPINE, get(name)['style_sheet'])
-    with plt.style.context(sheet):
+    """Apply the style's .mplstyle sheet for the duration of the block."""
+    with plt.style.context(sheet(name)):
         yield
 
 
