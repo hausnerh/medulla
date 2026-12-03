@@ -43,6 +43,7 @@ dirt sample> (batch/sample_subset_toml.py --keep dirt), or --no-dirt-ok.
 import argparse
 import json
 import os
+import sys
 
 import numpy as np
 import pandas as pd
@@ -325,15 +326,17 @@ def plots(opt, w, sets, out, pot=None):
         fig.tight_layout()
         fig.savefig(f'{out}/nm1_scans_{setname}.png', dpi=90)
         plt.close(fig)
-    # One figure per cut about the re-tuned set, for the technote.
-    with plt.rc_context({'font.size': 13, 'axes.spines.top': False, 'axes.spines.right': False}):
+    # One figure per cut about the re-tuned set, for the technote (gOre style, simulation only).
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import gore_style as GS
+    with GS.use():
         for name in NAMES:
-            fig, ax = plt.subplots(figsize=(6.4, 4.6))
+            fig, ax = GS.figure()
             draw_scan(ax, opt, w, sets['two_d'], name, sets, lw=2)
             ax.set_xlabel(SCAN_LABELS.get(name, name))
-            ax.set_ylabel('relative to maximum')
-            ax.legend(fontsize=9, frameon=False, loc='best')
-            fig.tight_layout()
+            ax.set_ylabel('Relative to maximum')
+            ax.legend(loc='best')
+            GS.decorate(fig, ax, simulation=True, pot=pot)
             fig.savefig(f'{out}/nm1_scan_two_d_{name}.pdf')
             fig.savefig(f'{out}/nm1_scan_two_d_{name}.png', dpi=150)
             plt.close(fig)

@@ -30,3 +30,16 @@ def test_decorate_draws_title_orange_mark_and_pot():
     assert fig._suptitle.get_text() == GS.get()['title']
     assert list(fig.get_size_inches()) == [9.0, 6.0]
     assert mpl.rcParams['axes.titlesize'] != 36                       # and undone after the block
+
+
+def test_log_axis_marks_stay_at_the_top_corners():
+    with GS.use():
+        fig, ax = GS.figure()
+        ax.set_xscale('log')
+        ax.set_xlim(5e18, 1.5e21)
+        ax.set_ylim(0, 7)
+        GS.decorate(fig, ax, pot=1.97358e19, simulation=True)
+    mark, pot = ax.texts
+    assert mark.get_transform() is ax.transAxes and mark.get_position() == (0.025, 1.01)
+    assert mark.get_color() == '#d67a11' and 'Simulation Analysis' in mark.get_text()
+    assert pot.get_text() == r'1.97$\times 10^{19}$ POT' and pot.get_position()[0] == 0.98

@@ -18,6 +18,7 @@ import importlib.util
 import os
 
 import matplotlib.pyplot as plt
+import numpy as np
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 SPINE = os.path.join(ROOT, 'spineplot')
@@ -92,11 +93,23 @@ def decorate(fig, ax, name=SIGNAL, pot=None, simulation=False, title=True, vadj=
 
     Call after the axis limits are final: both marks are placed in data coordinates.
     `title` may be True (the style's title), False/None (none) or a string (a different region name).
-    For a log y axis pass vadj=0.1, as spineplot does.
+    Log axes are handled (marks in axes coordinates); vadj/hadj shift the marks as in spineplot.
     """
     st = get(name)
     if title:
         fig.suptitle(st['title'] if title is True else title)
-    _SU.mark_preliminary(ax, label(name, simulation), vadj=vadj, hadj=hadj)
-    if pot is not None and st.get('mark_pot', True):
-        _SU.mark_pot(ax, pot, horizontal=True, vadj=vadj)
+    text = label(name, simulation)
+    show_pot = pot is not None and st.get('mark_pot', True)
+    if ax.get_xscale() == 'linear' and ax.get_yscale() == 'linear':
+        _SU.mark_preliminary(ax, text, vadj=vadj, hadj=hadj)
+        if show_pot:
+            _SU.mark_pot(ax, pot, horizontal=True, vadj=vadj)
+        return
+    # spineplot places the marks in data coordinates as fractions of a linear axis range, which lands
+    # mid-axis on a log scale. Same fractions, color and sizes, in axes coordinates instead.
+    y = 1.01 + vadj
+    ax.text(0.025 + hadj, y, text, transform=ax.transAxes, fontsize=14, color='#d67a11')
+    if show_pot:
+        mag = int(np.floor(np.log10(pot)))
+        ax.text(0.98, y, f'{pot / 10**mag:.2f}' + f'$\\times 10^{{{mag}}}$ POT', transform=ax.transAxes,
+                fontsize=13, color='black', horizontalalignment='right')

@@ -100,8 +100,9 @@ def draw(mc, data, var, vcfg, labels, colors, style, pot, out, show_data):
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
     import gore_cut_opt as G
-    sheet = os.path.join(SPINEPLOT, style.get('style_sheet', 'styles/muon2024.mplstyle'))
-    plt.style.use(sheet if os.path.exists(sheet) else 'default')
+    import gore_style as GS
+    name = style.get('name', GS.SIGNAL)            # a spineplot styles.toml style, as the figure list names it
+    plt.style.use(GS.sheet(name))
     lo, hi = vcfg['range']
     edges = np.linspace(lo, hi, int(vcfg['nbins']) + 1)
     cats = [c for c in list(range(10)) + [G.DIRT] if (mc['true_category'] == c).any()]
@@ -114,7 +115,7 @@ def draw(mc, data, var, vcfg, labels, colors, style, pot, out, show_data):
            f'({np.histogram(x, edges, weights=w)[0].sum():.1f}, {np.histogram(x, edges, weights=w)[0].sum() / den:.1%})'
            for c, x, w in zip(cats, xs, ws)]
     col = [DIRT_COLOR if c == G.DIRT else colors[c] for c in cats]
-    fig, ax = plt.subplots(figsize=style.get('default_figsize', [9.0, 6.0]))
+    fig, ax = GS.figure(name)
     ax.hist(xs, bins=edges, weights=ws, stacked=True, histtype='barstacked', color=col, label=lab)
     ax.fill_between(edges, np.r_[tot - err, (tot - err)[-1]], np.r_[tot + err, (tot + err)[-1]], step='post',
                     facecolor='none', edgecolor='k', hatch='///', lw=0, label='MC stat.')
@@ -128,12 +129,8 @@ def draw(mc, data, var, vcfg, labels, colors, style, pot, out, show_data):
     ax.set_ylim(0, 1.5 * ymax if ymax > 0 else 1)
     ax.set_xlabel(vcfg.get('xlabel', var))
     ax.set_ylabel('Candidates')
-    ax.set_title(style.get('title', ''))
-    ax.text(0.02, 0.97, f'{pot:.2e} POT', transform=ax.transAxes, va='top', fontsize='small')
-    if style.get('mark_preliminary'):
-        ax.text(0.02, 0.90, style['mark_preliminary'], transform=ax.transAxes, va='top', fontsize='small')
-    ax.legend(loc='upper right', fontsize='x-small', ncol=2, frameon=False)
-    fig.tight_layout()
+    GS.decorate(fig, ax, name, pot=pot, simulation=not show_data)
+    ax.legend(loc='upper right', ncol=2)          # sheet's 12 pt, as spineplot
     for ext in ('png', 'pdf'):
         fig.savefig(f'{out}.{ext}')
     plt.close(fig)

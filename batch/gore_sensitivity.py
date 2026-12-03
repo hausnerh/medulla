@@ -38,6 +38,7 @@ Usage
 import argparse
 import csv
 import os
+import sys
 
 import numpy as np
 from scipy.optimize import minimize_scalar
@@ -144,11 +145,12 @@ def main(argv=None):
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
-    plt.rcParams.update({'font.size': 13, 'axes.spines.top': False, 'axes.spines.right': False})
-    tag = 'Counting experiment, single $m_\\Delta$ window (preliminary)'
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import gore_style as GS
+    plt.style.use(GS.sheet())   # script process ends after these two figures, so a global sheet is fine
 
-    # q(x) at the three exposures
-    fig, ax = plt.subplots(figsize=(7, 5))
+    # q(x) at the three exposures (counting experiment, one m_Delta window; simulation only)
+    fig, ax = GS.figure()
     xs = np.linspace(0.0, 4.5, 451)
     for (label, pot), c, ls in zip(EXPOSURES, COLORS, STYLES):
         m = base.scaled(pot)
@@ -162,16 +164,15 @@ def main(argv=None):
     ax.set_ylim(0, 16)
     ax.set_xlabel(r'$x = \mathcal{B}(\Delta\to N\gamma)\,/\,\mathcal{B}_\mathrm{GENIE}(\Delta\to N\gamma)$')
     ax.set_ylabel(r'$q(x)$ (Asimov, $x_\mathrm{true} = 1$)')
-    ax.set_title(f'{tag}\n$f_B = {a.fb_main}$', fontsize=11, loc='left')
-    ax.legend(frameon=False, loc='upper left')
-    fig.tight_layout()
+    ax.legend(loc='upper left', title=f'$f_B = {a.fb_main}$')
+    GS.decorate(fig, ax, simulation=True)
     fig.savefig(f'{a.out}/q_vs_x.pdf')
     fig.savefig(f'{a.out}/q_vs_x.png', dpi=150)
     plt.close(fig)
 
     # Z(exclude x = 3.18 | x = 1) vs POT for several f_B
     pots = np.logspace(np.log10(5e18), np.log10(1.5e21), 60)
-    fig, ax = plt.subplots(figsize=(7, 5))
+    fig, ax = GS.figure()
     for fb, c, ls in zip(a.fb, COLORS, STYLES):
         z = [np.sqrt(Model(base.S, base.R + base.D + base.O, base.f_mc, a.frac_dpi, a.frac_rad, fb)
                      .scaled(p).q(X_LEE)) for p in pots]
@@ -186,10 +187,9 @@ def main(argv=None):
     ax.set_ylim(0, None)
     ax.set_xlabel('Exposure [POT]')
     ax.set_ylabel(rf'Expected exclusion of $x = {X_LEE}$ [$\sigma$]')
-    ax.set_title(f'{tag}\n$x_\\mathrm{{true}} = 1$; $f_\\mathrm{{MC}} = {base.f_mc:.2f}$ in every curve',
-                 fontsize=11, loc='left')
-    ax.legend(frameon=False, loc='center left', bbox_to_anchor=(0.0, 0.62))
-    fig.tight_layout()
+    ax.legend(loc='center left', bbox_to_anchor=(0.0, 0.62),
+              title=f'$x_\\mathrm{{true}} = 1$, $f_\\mathrm{{MC}} = {base.f_mc:.2f}$')
+    GS.decorate(fig, ax, simulation=True)
     fig.savefig(f'{a.out}/z_vs_pot.pdf')
     fig.savefig(f'{a.out}/z_vs_pot.png', dpi=150)
     plt.close(fig)
