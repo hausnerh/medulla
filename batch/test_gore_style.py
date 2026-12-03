@@ -32,6 +32,21 @@ def test_decorate_draws_title_orange_mark_and_pot():
     assert mpl.rcParams['axes.titlesize'] != 36                       # and undone after the block
 
 
+def test_mc_band_is_hatched_floored_and_layered_under_the_data():
+    import numpy as np
+    with GS.use():
+        fig, ax = GS.figure()
+        stack = ax.hist([0.5, 1.5], bins=[0, 1, 2], weights=[3.0, 1.0], zorder=GS.Z_STACK)[2]
+        band = GS.mc_band(ax, [0, 1, 2], [3.0, 1.0], [1.0, 2.0])
+        data = GS.data_points(ax, [0, 1, 2], [4, 0])
+    lo = [p.get_y() for p in band.patches]
+    hi = [p.get_y() + p.get_height() for p in band.patches]
+    assert np.allclose(lo, [2.0, 0.0]) and np.allclose(hi, [4.0, 3.0])     # 1 - 2 floored at 0
+    assert all(p.get_hatch() == '///' and p.get_zorder() == GS.Z_BAND for p in band.patches)
+    assert max(p.get_zorder() for p in stack) < GS.Z_BAND < data.lines[0].get_zorder()
+    assert band.get_label() == 'MC stat.'
+
+
 def test_log_axis_marks_stay_at_the_top_corners():
     with GS.use():
         fig, ax = GS.figure()

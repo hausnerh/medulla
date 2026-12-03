@@ -767,7 +767,7 @@ def plots(mc, on, p_mc, p_on, specs, out, pot_on, region, band=None):
             if keep:
                 ax.hist([xs[i] for i in keep], bins=edges, weights=[ws[i] for i in keep], stacked=True,
                         histtype='barstacked', color=[GROUPS[i][1] for i in keep],
-                        label=[f'{GROUPS[i][0]} ({ws[i].sum():.1f})' for i in keep])
+                        label=[f'{GROUPS[i][0]} ({ws[i].sum():.1f})' for i in keep], zorder=GS.Z_STACK)
             # uncertainty band on the MC total
             bi = bin_index(sel[c['var']].to_numpy(dtype=float), edges)
             ok = bi >= 0
@@ -781,12 +781,10 @@ def plots(mc, on, p_mc, p_on, specs, out, pot_on, region, band=None):
                 what = 'MC stat. + flux/xsec syst.'
             err = np.sqrt(var)
             if tot.sum() > 0:
-                ax.bar(0.5 * (edges[1:] + edges[:-1]), 2 * err, width=np.diff(edges), bottom=tot - err, color='none',
-                       edgecolor='dimgray', hatch='////', linewidth=0, label=what)
+                GS.mc_band(ax, edges, tot, err, label=what)
             x_on = np.clip(dsel[c['var']].to_numpy(dtype=float), lo, hi - 1e-9 * (hi - lo))
             k = np.histogram(x_on, edges)[0]
-            ctr = 0.5 * (edges[1:] + edges[:-1])
-            ax.errorbar(ctr, k, yerr=np.sqrt(k), fmt='o', color='k', ms=4, label=f'Data (BNB) ({k.sum()})')
+            GS.data_points(ax, edges, k, label=f'Data (BNB) ({k.sum()})')
             ax.set_xlim(lo, min(hi, c['range'][1]) if c['range'][1] > lo else hi)  # don't show past e.g. softmax = 1
             ax.set_ylim(0, 1.5 * max(ax.get_ylim()[1], 1.0))
             trans = mtransforms.blended_transform_factory(ax.transData, ax.transAxes)

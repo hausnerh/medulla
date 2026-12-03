@@ -113,3 +113,27 @@ def decorate(fig, ax, name=SIGNAL, pot=None, simulation=False, title=True, vadj=
         mag = int(np.floor(np.log10(pot)))
         ax.text(0.98, y, f'{pot / 10**mag:.2f}' + f'$\\times 10^{{{mag}}}$ POT', transform=ax.transAxes,
                 fontsize=13, color='black', horizontalalignment='right')
+
+
+# Layers, bottom to top: stacked MC histogram, MC uncertainty band, data points.
+Z_STACK, Z_BAND, Z_DATA = 1, 2, 3
+
+
+def mc_band(ax, edges, total, err, label='MC stat.'):
+    """spineplot's MC uncertainty band: gray, alpha 0.5, '///' hatch, floored at 0; above the stack, below data.
+
+    `total` and `err` are the per-bin MC sum and its uncertainty (len(edges) - 1 values). Returns the bar
+    container, which carries the legend entry.
+    """
+    edges, total, err = (np.asarray(v, dtype=float) for v in (edges, total, err))
+    lo = np.maximum(total - err, 0.0)
+    return ax.bar(0.5 * (edges[1:] + edges[:-1]), total + err - lo, width=np.diff(edges), bottom=lo,
+                  color='gray', alpha=0.5, hatch='///', edgecolor='dimgray', linewidth=0,
+                  label=label, zorder=Z_BAND)
+
+
+def data_points(ax, edges, counts, label='Data', **kw):
+    """Data as black points with sqrt(N) error bars, on the top layer."""
+    edges, counts = np.asarray(edges, dtype=float), np.asarray(counts, dtype=float)
+    kw = {'fmt': 'o', 'color': 'k', 'zorder': Z_DATA, **kw}
+    return ax.errorbar(0.5 * (edges[1:] + edges[:-1]), counts, yerr=np.sqrt(counts), label=label, **kw)

@@ -116,14 +116,12 @@ def draw(mc, data, var, vcfg, labels, colors, style, pot, out, show_data):
            for c, x, w in zip(cats, xs, ws)]
     col = [DIRT_COLOR if c == G.DIRT else colors[c] for c in cats]
     fig, ax = GS.figure(name)
-    ax.hist(xs, bins=edges, weights=ws, stacked=True, histtype='barstacked', color=col, label=lab)
-    ax.fill_between(edges, np.r_[tot - err, (tot - err)[-1]], np.r_[tot + err, (tot + err)[-1]], step='post',
-                    facecolor='none', edgecolor='k', hatch='///', lw=0, label='MC stat.')
+    ax.hist(xs, bins=edges, weights=ws, stacked=True, histtype='barstacked', color=col, label=lab, zorder=GS.Z_STACK)
+    GS.mc_band(ax, edges, tot, err, label='MC stat.')
     ymax = tot.max() if len(tot) else 1.0
     if show_data:
         n = np.histogram(data[var].to_numpy(dtype=float), edges)[0]
-        ctr = 0.5 * (edges[1:] + edges[:-1])
-        ax.errorbar(ctr, n, yerr=np.sqrt(n), fmt='o', color='k', ms=4, label=f'{labels[10]} ({n.sum()})')
+        GS.data_points(ax, edges, n, label=f'{labels[10]} ({n.sum()})')
         ymax = max(ymax, (n + np.sqrt(n)).max())
     ax.set_xlim(lo, hi)
     ax.set_ylim(0, 1.5 * ymax if ymax > 0 else 1)
