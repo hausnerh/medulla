@@ -97,7 +97,18 @@ def read_file(path):
         return d, hist_total(f, 'TotalPOT'), hist_total(f, 'TotalEvents')
 
 
-def audit(name, files, out, full=None):
+def good_runs_from_header(path, array='icarus_good_runs_run2'):
+    """Run numbers of the C++ good-run array in selection/include/utilities.h (commented-out runs dropped)."""
+    text = open(path).read()
+    m = re.search(array + r'\s*\{(.*?)\}', text, re.S)
+    if not m:
+        raise ValueError(f'no {array} in {path}')
+    body = re.sub(r'/\*.*?\*/', '', m.group(1))
+    body = re.sub(r'//[^\n]*', '', body)
+    return {int(x) for x in re.findall(r'\d+', body)}
+
+
+def audit(name, files, out, full=None, good=None):
     files = sorted(files)
     print(f'\n=== {name}: {len(files)} files')
     if not files:
@@ -205,7 +216,7 @@ def audit(name, files, out, full=None):
     path = os.path.join(out, f'{name}_runs.csv')
     with open(path, 'w', newline='') as fh:
         w = csv.writer(fh)
-        cols = ['run', 'events', 'subruns', 'pot', 'spills']
+        cols = ['run', 'events', 'subruns', 'pot', 'spills'] + (['good_run'] if good is not None else [])
         if full:
             cols += ['full_pot', 'pot_fraction', 'full_spills', 'spill_fraction']
         w.writerow(cols)
@@ -213,6 +224,8 @@ def audit(name, files, out, full=None):
         for r in sorted(runs):
             x = runs[r]
             row = [r, x['events'], len(x['subruns']), f'{x["pot"]:.6g}', f'{x["spills"]:.6g}']
+            if good is not None:
+                row.append(int(r in good))
             if full:
                 fp, fs = full.get(r, (None, None))
                 pf = x['pot'] / fp if fp else None
@@ -232,7 +245,25 @@ def audit(name, files, out, full=None):
             tot_full = sum(v[0] for v in full.values() if v[0])
             print(f'  per-run POT fraction: median {q[1]:.3f}, 5-95% [{q[0]:.3f}, {q[2]:.3f}], '
                   f'>0.5 in {(fr > 0.5).sum()} runs; total {pot_hdr:.4g} / {tot_full:.4g} = {pot_hdr / tot_full:.4f}')
-    return dict(name=name, files=len(files), events=n_ev, unique=len(ev_seen), dup=n_dup_ev,
+    good_frac = None
+    if good is not None and ismc == {True}:
+        print('  good-run list not applied: MC passes data_quality_cut and borrows its run numbers from data')
+    elif good is not None:
+        g = [r for r in runs if r in good]
+        ev_g = sum(runs[r]['events'] for r in g)
+        pot_g = sum(runs[r]['pot'] for r in g)
+        sp_g = sum(runs[r]['spills'] for r in g)
+        frac = lambda a, b: a / b if b else float('nan')
+        good_frac = frac(ev_g, n_ev)
+        print(f'  good runs: {len(g)}/{len(runs)} sample runs are in the {len(good)}-run list; '
+              f'{len(good) - len(g)} listed runs absent from the sample')
+        print(f'    in good runs: events {ev_g} ({frac(ev_g, n_ev):.2%})'
+              + (f', POT {pot_g:.6g} ({frac(pot_g, pot_hdr):.2%})' if pot_hdr else '')
+              + (f', spills {sp_g:.6g} ({frac(sp_g, spills):.2%})' if spills else ''))
+        bad_runs = sorted((r for r in runs if r not in good), key=lambda r: -runs[r]['events'])
+        print(f'    largest runs outside the list (run:events): '
+              + ', '.join(f'{r}:{runs[r]["events"]}' for r in bad_runs[:10]))
+    return dict(name=name, files=len(files), events=n_ev, good_frac=good_frac, unique=len(ev_seen), dup=n_dup_ev,
                 subruns=len(sub_file), multi=len(multi), dup_pot=dup_pot, pot_hdr=pot_hdr, pot_hist=pot_hist, spills=spills)
 
 
@@ -272,6 +303,8 @@ def main(argv=None):
     ap.add_argument('--samples-from', help='take the enabled [[sample]]s of a selection toml')
     ap.add_argument('--full-run-pot', help='CSV run,pot[,spills] of the full run set (external, e.g. beam files)')
     ap.add_argument('--full-for', default='onbeam', help='sample names (substring) to compare with --full-run-pot')
+    ap.add_argument('--good-runs', help='selection/include/utilities.h: report the data exposure inside the '
+                    'Run 2 good-run list (what data_quality_cut keeps)')
     ap.add_argument('--max-files', type=int, help='read only the first N files of each sample (quick look)')
     ap.add_argument('--out', default='pot_audit')
     a = ap.parse_args(argv)
@@ -281,12 +314,13 @@ def main(argv=None):
     if not pairs:
         ap.error('no samples given')
     full = read_full(a.full_run_pot) if a.full_run_pot else None
+    good = good_runs_from_header(a.good_runs) if a.good_runs else None
     rows = []
     for name, pat in pairs:
         files = glob.glob(pat)
         if a.max_files:
             files = sorted(files)[:a.max_files]
-        r = audit(re.sub(r'\W', '_', name), files, a.out, full if full and a.full_for in name else None)
+        r = audit(re.sub(r'\W', '_', name), files, a.out, full if full and a.full_for in name else None, good)
         if r:
             rows.append(r)
     print(f'\n{"sample":>16} {"files":>6} {"events":>10} {"dup ev":>7} {"subruns":>8} {"sub>1f":>7} '

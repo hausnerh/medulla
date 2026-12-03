@@ -89,3 +89,21 @@ def test_samples_from_real_toml():
     assert {'cv', 'offbeam', 'onbeam', 'dirt'} <= set(pairs)
     assert 'onbeam_run4' not in pairs                                # disabled samples are skipped
     assert pairs['onbeam'].endswith('icarus_run2_onbeam_10p/*/*/*.root')
+
+
+def test_good_runs_parsed_from_real_header():
+    good = PA.good_runs_from_header(os.path.join(HERE, '..', 'selection', 'include', 'utilities.h'))
+    assert len(good) == 229 and 9301 in good and 10097 in good
+    assert 9435 not in good                                          # commented out in the array
+
+
+def test_good_run_exposure_for_data_only(tmp_path, capsys):
+    write_caf(str(tmp_path / 'd/1/f.root'), 10, [1, 2])             # good run: 2e17, 12 spills
+    write_caf(str(tmp_path / 'd/2/f.root'), 11, [1])                # bad run:  1e17,  6 spills
+    r = PA.audit('onbeam', [str(p) for p in tmp_path.glob('d/*/*.root')], str(tmp_path / 'out'), good={10, 12})
+    out = capsys.readouterr().out
+    assert r['good_frac'] == pytest.approx(6 / 9)
+    assert '1/2 sample runs are in the 2-run list; 1 listed runs absent' in out
+    assert 'POT 2e+17 (66.67%)' in out and 'spills 12 (66.67%)' in out and '11:3' in out
+    rows = list(csv.DictReader(open(tmp_path / 'out/onbeam_runs.csv')))
+    assert [row['good_run'] for row in rows] == ['1', '0']
