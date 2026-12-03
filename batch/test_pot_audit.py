@@ -107,3 +107,18 @@ def test_good_run_exposure_for_data_only(tmp_path, capsys):
     assert 'POT 2e+17 (66.67%)' in out and 'spills 12 (66.67%)' in out and '11:3' in out
     rows = list(csv.DictReader(open(tmp_path / 'out/onbeam_runs.csv')))
     assert [row['good_run'] for row in rows] == ['1', '0']
+
+
+def test_parallel_matches_serial_and_notree_pot_reported(tmp_path, capsys):
+    write_caf(str(tmp_path / 'a/1/f1.root'), 10, [1, 2])
+    write_caf(str(tmp_path / 'a/2/f2.root'), 11, [1])
+    empty = str(tmp_path / 'a/3/f3.root')                            # job with no events: POT but no tree
+    with uproot.recreate(empty) as f:
+        f['TotalPOT'] = (np.array([5e16]), np.array([0.0, 1.0]))
+    files = [str(p) for p in tmp_path.glob('a/*/*.root')]
+    r1 = PA.audit('s', files, str(tmp_path / 'o1'))
+    out = capsys.readouterr().out
+    r4 = PA.audit('s', files, str(tmp_path / 'o4'), jobs=4)
+    keys = ('events', 'unique', 'pot_hdr', 'spills')
+    assert {k: r1[k] for k in keys} == {k: r4[k] for k in keys}
+    assert '1 files have no recTree; 1 of them carry TotalPOT summing to 5e+16' in out

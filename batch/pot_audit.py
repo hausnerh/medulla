@@ -84,8 +84,9 @@ def read_file(path):
     import uproot
     with uproot.open(path) as f:
         tname = next((k.split(';')[0] for k in f.keys(recursive=False) if k.split(';')[0] == 'recTree'), None)
-        if tname is None:
-            raise RuntimeError('no recTree')
+        if tname is None:  # say whether the file still carries exposure: POT with no tree is real POT
+            raise RuntimeError(f'no recTree (TotalPOT={hist_total(f, "TotalPOT")}, '
+                               f'TotalEvents={hist_total(f, "TotalEvents")})')
         t = f[tname]
         br = resolve(t.keys(recursive=True))
         miss = [n for n in REQUIRED if n not in br]
@@ -95,6 +96,29 @@ def read_file(path):
         a = t.arrays([br[n] for n in br], library='np')
         d = {n: np.asarray(a[br[n]]) for n in br}
         return d, hist_total(f, 'TotalPOT'), hist_total(f, 'TotalEvents')
+
+
+def safe_read(path):
+    """read_file that returns (result, None) or (None, error) so a pool keeps going past broken files."""
+    try:
+        return read_file(path), None
+    except Exception as e:  # report and carry on: a broken file is itself a finding
+        return None, f'{type(e).__name__}: {e}'
+
+
+def read_all(files, jobs=1):
+    """Yield (index, path, result, error) in file order; jobs > 1 reads in parallel processes.
+
+    Opening a file over /pnfs is latency-bound, so parallel reads give a near-linear speed-up.
+    """
+    if jobs <= 1:
+        for i, p in enumerate(files):
+            yield (i, p) + safe_read(p)
+        return
+    from concurrent.futures import ProcessPoolExecutor
+    with ProcessPoolExecutor(jobs) as ex:
+        for i, (p, res) in enumerate(zip(files, ex.map(safe_read, files, chunksize=8))):
+            yield (i, p) + res
 
 
 def good_runs_from_header(path, array='icarus_good_runs_run2'):
@@ -108,7 +132,9 @@ def good_runs_from_header(path, array='icarus_good_runs_run2'):
     return {int(x) for x in re.findall(r'\d+', body)}
 
 
-def audit(name, files, out, full=None, good=None):
+def audit(name, files, out, full=None, good=None, jobs=1):
+    import time
+    t0 = time.time()
     files = sorted(files)
     print(f'\n=== {name}: {len(files)} files')
     if not files:
@@ -132,12 +158,11 @@ def audit(name, files, out, full=None, good=None):
     ismc = set()
     runs = defaultdict(lambda: dict(events=0, subruns=set(), pot=0.0, spills=0.0))
     bad = []
-    for i, p in enumerate(files):
-        try:
-            d, hp, he = read_file(p)
-        except Exception as e:  # report and carry on: a broken file is itself a finding
-            bad.append((p, f'{type(e).__name__}: {e}'))
+    for i, p, res, err in read_all(files, jobs):
+        if err is not None:
+            bad.append((p, err))
             continue
+        d, hp, he = res
         if hp is None:
             hist_missing += 1
         else:
@@ -171,10 +196,20 @@ def audit(name, files, out, full=None, good=None):
                 runs[r]['spills'] += sp
         n_ev += len(d['run'])
         if (i + 1) % 200 == 0:
-            print(f'  ... {i + 1}/{len(files)} files')
+            dt = time.time() - t0
+            rate = (i + 1) / dt
+            print(f'  ... {i + 1}/{len(files)} files, {dt / 60:.1f} min, {rate:.1f} files/s, '
+                  f'~{(len(files) - i - 1) / rate / 60:.0f} min left', flush=True)
 
     multi = {k: v for k, v in sub_file.items() if len(v) > 1}
     print(f'  files read {len(files) - len(bad)}, unreadable {len(bad)}')
+    notree = [why for _, why in bad if 'no recTree' in why]
+    if notree:
+        pots = [float(m.group(1)) for w in notree
+                for m in [re.search(r'TotalPOT=([-+0-9.eE]+)', w)] if m]
+        print(f'  {len(notree)} files have no recTree; {len(pots)} of them carry TotalPOT summing to '
+              f'{sum(pots):.6g} ({sum(pots) / pot_hdr if pot_hdr else 0:.3%} of the POT counted above)')
+    print(f'  read in {(time.time() - t0) / 60:.1f} min')
     for p, why in bad[:5]:
         print(f'    {p}: {why}')
     print(f'  ismc {sorted(ismc)}')
@@ -305,6 +340,8 @@ def main(argv=None):
     ap.add_argument('--full-for', default='onbeam', help='sample names (substring) to compare with --full-run-pot')
     ap.add_argument('--good-runs', help='selection/include/utilities.h: report the data exposure inside the '
                     'Run 2 good-run list (what data_quality_cut keeps)')
+    ap.add_argument('--jobs', type=int, default=1,
+                    help='parallel reader processes (pnfs opens are latency-bound; 8-16 is a good start)')
     ap.add_argument('--max-files', type=int, help='read only the first N files of each sample (quick look)')
     ap.add_argument('--out', default='pot_audit')
     a = ap.parse_args(argv)
@@ -320,7 +357,7 @@ def main(argv=None):
         files = glob.glob(pat)
         if a.max_files:
             files = sorted(files)[:a.max_files]
-        r = audit(re.sub(r'\W', '_', name), files, a.out, full if full and a.full_for in name else None, good)
+        r = audit(re.sub(r'\W', '_', name), files, a.out, full if full and a.full_for in name else None, good, a.jobs)
         if r:
             rows.append(r)
     print(f'\n{"sample":>16} {"files":>6} {"events":>10} {"dup ev":>7} {"subruns":>8} {"sub>1f":>7} '
