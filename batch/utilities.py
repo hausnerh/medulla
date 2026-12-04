@@ -1548,8 +1548,10 @@ def launch_jobsub(
     # Each submission ships its own slice of the job database instead of
     # having every process copy project.db; see write_submission_db. The
     # files must exist until jobsub_submit has uploaded them, and are removed
-    # once every submission has been made.
-    ship_dir = Path(tempfile.mkdtemp(prefix='medulla_submission_', dir='.')).resolve()
+    # once every submission has been made. They go to the local temp dir
+    # ($TMPDIR or /tmp), not the working directory: the working directory may
+    # sit under a quota (/exp/.../data), and sqlite cannot write on dCache.
+    ship_dir = Path(tempfile.mkdtemp(prefix='medulla_submission_')).resolve()
     try:
         return _launch_targets(
             project_dir, exp, targets, ship_dir, confirm, tag, memory, disk,

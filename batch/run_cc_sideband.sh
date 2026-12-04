@@ -118,7 +118,9 @@ Usage: $0 [--signal|--sideband] [--resume PROJECT_DIR] [--plots-only [SYS_ROOT]]
                          outputs on /pnfs (root or its output/ subdir).
   --plots-only [SYS_ROOT]
                          Skip selection/hadd/systematics; stage an existing
-                         sys ROOT (local build one by default) and plot.
+                         sys ROOT and plot. Default: the build/ copy, else
+                         the one a full run moved to <OUT>/output_gOre_1g1p_sys.root
+                         on /pnfs scratch (full runs no longer keep it in build/).
   --check-env            Run only the SL7/native plumbing smoke tests and exit.
                          Run this once before your first real run.
   --sel-toml PATH        Use an alternate selection toml (e.g. the osc run4
@@ -251,6 +253,13 @@ else
     PROJ=/pnfs/icarus/scratch/users/$USERNAME/${PROJ_PREFIX}_$STAMP
 fi
 [[ -n "$SYS_ROOT_OVERRIDE" ]] && SYS_ROOT="$SYS_ROOT_OVERRIDE"
+# The sys ROOT (GBs) is an intermediate: run_systematics writes it in build/
+# (ROOT cannot write to dCache NFS), then do_systematics MOVES it here, the
+# path the plot jobs read, so it does not fill the /exp/icarus/data quota.
+SYS_STAGED="$OUT/output_gOre_1g1p_sys.root"
+# --plots-only with no path: use the build/ copy if one is left, else the
+# copy already moved to scratch.
+[[ -z "$SYS_ROOT_OVERRIDE" && ! -s "$SYS_ROOT" && -s "$SYS_STAGED" ]] && SYS_ROOT="$SYS_STAGED"
 
 DEBUG_DIR=$PWD/cc_sideband_debug_$STAMP
 LOGFILE=$PWD/run_cc_sideband_$STAMP.log
@@ -640,6 +649,30 @@ do_systematics(){
     else
         log "WARN: sys_stage_report could not confirm stage trees (${chk:-unknown}); this probe is flaky on large sys ROOTs, the file may be fine. Stage 4 per-config checks decide — continuing."
     fi
+    move_sys_to_scratch
+}
+
+# Move the sys ROOT from build/ to $SYS_STAGED on /pnfs scratch: copy, check
+# the byte count, and only then delete the local file. On any failure the
+# local file is kept and SYS_ROOT still points at it.
+move_sys_to_scratch(){
+    [[ "$SYS_ROOT" == "$SYS_STAGED" ]] && return 0
+    ensure_creds || die "no credentials to move the sys ROOT to scratch"
+    SL7RUN "ifdh mkdir_p '$OUT'" >/dev/null 2>&1 || true
+    SL7RUN "ifdh rm '$SYS_STAGED'" >/dev/null 2>&1 || true
+    if ! SL7RUN "ifdh cp '$SYS_ROOT' '$SYS_STAGED'" 2> "$DEBUG_DIR/stage_ifdh.err"; then
+        log "WARN: could not move the sys ROOT to $SYS_STAGED ($(tail -3 "$DEBUG_DIR/stage_ifdh.err" 2>/dev/null | tr '\n' ' ')); keeping $SYS_ROOT"
+        return 0
+    fi
+    local n_local n_staged
+    n_local=$(stat -c %s "$SYS_ROOT"); n_staged=$(stat -c %s "$SYS_STAGED" 2>/dev/null || echo 0)
+    if [[ "$n_local" -ne "$n_staged" ]]; then
+        log "WARN: staged sys ROOT is $n_staged bytes, local is $n_local; keeping $SYS_ROOT"
+        return 0
+    fi
+    rm -f "$SYS_ROOT"
+    log "Moved sys ROOT to scratch: $SYS_STAGED ($n_local bytes); removed $SYS_ROOT"
+    SYS_ROOT="$SYS_STAGED"
 }
 
 submit_plots(){
@@ -647,13 +680,17 @@ submit_plots(){
     [[ -s "$SYS_ROOT" ]] || die "sys ROOT not found: $SYS_ROOT (run systematics, or --plots-only <path>)"
     log "sys ROOT stage trees (events/full): $(sys_stage_report "$SYS_ROOT")"
     ensure_creds || die "no credentials to stage sys ROOT"
-    SL7RUN "ifdh mkdir_p '$OUT'" >/dev/null 2>&1 || true
-    SL7RUN "ifdh rm '$OUT/output_gOre_1g1p_sys.root'" >/dev/null 2>&1 || true
-    if ! SL7RUN "ifdh cp '$SYS_ROOT' '$OUT/output_gOre_1g1p_sys.root'" 2> "$DEBUG_DIR/stage_ifdh.err"; then
-        log "ifdh cp error: $(tail -3 "$DEBUG_DIR/stage_ifdh.err" 2>/dev/null | tr '\n' ' ')"
-        die "failed to stage $SYS_ROOT to $OUT (see $DEBUG_DIR/stage_ifdh.err)"
+    if [[ "$SYS_ROOT" == "$SYS_STAGED" ]]; then
+        log "sys ROOT already on scratch: $SYS_STAGED"
+    else
+        SL7RUN "ifdh mkdir_p '$OUT'" >/dev/null 2>&1 || true
+        SL7RUN "ifdh rm '$SYS_STAGED'" >/dev/null 2>&1 || true
+        if ! SL7RUN "ifdh cp '$SYS_ROOT' '$SYS_STAGED'" 2> "$DEBUG_DIR/stage_ifdh.err"; then
+            log "ifdh cp error: $(tail -3 "$DEBUG_DIR/stage_ifdh.err" 2>/dev/null | tr '\n' ' ')"
+            die "failed to stage $SYS_ROOT to $OUT (see $DEBUG_DIR/stage_ifdh.err)"
+        fi
+        log "Staged sys ROOT to $SYS_STAGED"
     fi
-    log "Staged sys ROOT to $OUT/output_gOre_1g1p_sys.root"
 
     local plot_jobs=() cfg out jid pschedd pcluster tree n nd mcflag bn lifetime
     for cfg in "${CONFIGS[@]}"; do

@@ -342,6 +342,22 @@ class TestShippedJobDatabase:
         assert not shipped.exists()
         assert not list(tmp_path.glob("medulla_submission_*"))
 
+    def test_snapshot_is_written_to_the_temp_dir_not_the_working_dir(
+            self, uneven_project, tmp_path, monkeypatch):
+        """The working directory may be under a quota (/exp/.../data) that a
+        large snapshot overflows; the snapshot belongs in the local temp dir."""
+        import tempfile
+        work, tmp = tmp_path / "work", tmp_path / "localtmp"
+        work.mkdir(); tmp.mkdir()
+        monkeypatch.chdir(work)
+        monkeypatch.setattr(tempfile, "tempdir", str(tmp))
+        ok, calls = _capture_jobsub(uneven_project, njobs=3)
+
+        assert ok is True
+        shipped = next(p for p in _dropbox_paths(calls[0]) if p.name == SUBMISSION_DB_NAME)
+        assert shipped.resolve().is_relative_to(tmp.resolve())
+        assert not list(work.rglob("medulla_submission_*"))
+
     def test_every_process_claims_what_the_full_database_gives_it(
             self, uneven_project, tmp_path, monkeypatch):
         """The property that matters: identical claims, process by process,
