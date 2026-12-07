@@ -258,8 +258,11 @@ fi
 # path the plot jobs read, so it does not fill the /exp/icarus/data quota.
 SYS_STAGED="$OUT/output_gOre_1g1p_sys.root"
 # --plots-only with no path: use the build/ copy if one is left, else the
-# copy already moved to scratch.
-[[ -z "$SYS_ROOT_OVERRIDE" && ! -s "$SYS_ROOT" && -s "$SYS_STAGED" ]] && SYS_ROOT="$SYS_STAGED"
+# copy already moved to scratch. ONLY in --plots-only: in a full or
+# --sys-only run, SYS_ROOT must stay the file run_systematics is about to
+# write, or a previous run's staged copy would pass every check and be
+# plotted in place of the new one.
+[[ "$PLOTS_ONLY" -eq 1 && -z "$SYS_ROOT_OVERRIDE" && ! -s "$SYS_ROOT" && -s "$SYS_STAGED" ]] && SYS_ROOT="$SYS_STAGED"
 
 DEBUG_DIR=$PWD/cc_sideband_debug_$STAMP
 LOGFILE=$PWD/run_cc_sideband_$STAMP.log
@@ -280,6 +283,19 @@ check_creds(){
         return 1
     fi
     return 0
+}
+# A full run lasts longer than a Kerberos ticket (~26 h at FNAL), which then
+# expired during systematics and stopped Stage 4. Renew hourly in the
+# background while the ticket is still valid (kinit -R cannot revive an
+# expired one; renewable for 7 days). Stopped when the script exits.
+start_krb_renewer(){
+    klist -s 2>/dev/null || { log "CREDS: no valid Kerberos ticket to keep renewed (run kinit)"; return 0; }
+    ( while sleep 3600; do
+          kinit -R >/dev/null 2>&1 || echo "[$(date -u +%H:%M:%S)] CREDS: kinit -R failed (ticket expired or not renewable); run kinit" >> "$LOGFILE"
+      done ) &
+    KRB_RENEWER=$!
+    trap '[[ -n "${KRB_RENEWER:-}" ]] && kill "$KRB_RENEWER" 2>/dev/null' EXIT
+    log "CREDS: renewing the Kerberos ticket hourly in the background (pid $KRB_RENEWER)"
 }
 wait_for_creds(){
     local waited=0
@@ -826,6 +842,7 @@ main(){
     log "CC sideband run starting (stamp $STAMP)"
     preflight
     if [[ "$CHECK_ENV" -eq 1 ]]; then check_env; exit $?; fi
+    start_krb_renewer
     if [[ "$PLOTS_ONLY" -eq 1 ]]; then
         log "Plots-only mode: reusing sys ROOT $SYS_ROOT"
         submit_plots; retrieve; log "DONE."; return
