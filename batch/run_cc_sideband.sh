@@ -736,11 +736,22 @@ submit_plots(){
         lifetime=$PLOT_LIFETIME
         [[ "$cfg" == *_stage1_* ]] && lifetime=$PLOT_LIFETIME_STAGE1
         log "Launching plot job: $cfg ($n MC / ${nd:-0} data events${mcflag:+ -> MC-only}, lifetime $lifetime) [native jobsub]"
-        out=$(NAT "yes | ./batch/launch_spineplot.sh --input='$OUT/output_gOre_1g1p_sys.root' \
-                --output='$OUT/$cfg' --config='$cfg' --tag='$TAG' --gituser='$GITUSER' --lifetime='$lifetime' $mcflag" 2>&1)
-        echo "$out" | tee -a "$LOGFILE"
-        jid=$(echo "$out" | parse_jobid)
-        [[ -z "$jid" ]] && { log "WARN: could not parse jobid for $cfg"; continue; }
+        # A submission that jobsub did not accept (no "Use job id" line, e.g. a
+        # transient vault/schedd error) is retried once after a pause. One that
+        # WAS accepted is never resubmitted, even if its id cannot be parsed.
+        local attempt
+        for attempt in 1 2; do
+            out=$(NAT "yes | ./batch/launch_spineplot.sh --input='$OUT/output_gOre_1g1p_sys.root' \
+                    --output='$OUT/$cfg' --config='$cfg' --tag='$TAG' --gituser='$GITUSER' --lifetime='$lifetime' $mcflag" 2>&1)
+            echo "$out" | tee -a "$LOGFILE"
+            jid=$(echo "$out" | parse_jobid)
+            [[ -n "$jid" ]] && break
+            if echo "$out" | grep -q "Use job id"; then
+                log "WARN: jobsub accepted $cfg but its job id could not be parsed; not resubmitting (check jobsub_q / $OUT/$cfg by hand)"; break
+            fi
+            [[ "$attempt" -eq 1 ]] && { log "WARN: jobsub did not accept the plot job for $cfg; retrying in 60s"; sleep 60; }
+        done
+        [[ -z "$jid" ]] && { log "WARN: could not launch or track the plot job for $cfg — no figures will be checked for it"; continue; }
         pschedd=${jid#*@}; pcluster=${jid%@*}; pcluster=${pcluster%.*}
         plot_jobs+=("$pcluster $pschedd $cfg")
     done
