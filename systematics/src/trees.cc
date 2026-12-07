@@ -231,9 +231,15 @@ void sys::trees::copy_with_weight_systematics(cfg::ConfigurationTable & config, 
      * @details This block creates a map of selected signal candidates. The
      * map is built by looping over the input TTree and storing an index of the
      * run, subrun, event, nu_id, and nu_energy branches as the key. The
-     * value is the index of the entry in the input TTree.
+     * value is the list of entries in the input TTree with that key: one true
+     * neutrino can be reconstructed as more than one selected interaction (a
+     * split interaction), and each of those rows is a selected candidate that
+     * must reach the output with the neutrino's weights. (A one-entry value
+     * kept only the first such row; the others were written to neither the
+     * output nor the "_nonmatched" tree, which the grid validator reports as
+     * match_accounting.)
      */
-    std::map<index_t, size_t> candidates;
+    std::map<index_t, std::vector<size_t>> candidates;
     bool use_additional_hash = config.get_bool_field("input.use_additional_hash", false);
     for(int i(0); i < input_tree->GetEntries(); ++i)
     {
@@ -244,9 +250,9 @@ void sys::trees::copy_with_weight_systematics(cfg::ConfigurationTable & config, 
         if(nu_id >= 0)
         {
             if(!use_additional_hash)
-                candidates.insert(std::make_pair<index_t, size_t>(std::make_tuple(run, subrun, event, nu_id, 0), i));
+                candidates[std::make_tuple(run, subrun, event, nu_id, 0)].push_back(i);
             else
-                candidates.insert(std::make_pair<index_t, size_t>(std::make_tuple(run, subrun, event, nu_id, brs["true_neutrino_energy"]), i));
+                candidates[std::make_tuple(run, subrun, event, nu_id, brs["true_neutrino_energy"])].push_back(i);
         }
     }
 
@@ -394,8 +400,14 @@ void sys::trees::copy_with_weight_systematics(cfg::ConfigurationTable & config, 
                 index = std::make_tuple(reader.get_run(), reader.get_subrun(), reader.get_event(), idn, 0);
             else
                 index = std::make_tuple(reader.get_run(), reader.get_subrun(), reader.get_event(), idn, (double)reader.get_energy(idn));
-            if(candidates.find(index) != candidates.end())
+            auto match = candidates.find(index);
+            if(match != candidates.end())
             {
+              // Every selected row of this neutrino gets the full treatment:
+              // an output entry, its weights and (if stored) its GENIE record,
+              // so the systematic and record trees stay aligned row by row.
+              for(size_t row : match->second)
+              {
                 /**
                  * @brief Retrieve the selected signal candidate and copy
                  * the values to the output TTree.
@@ -403,7 +415,7 @@ void sys::trees::copy_with_weight_systematics(cfg::ConfigurationTable & config, 
                  * candidate that has been matched with the parent neutrino
                  * and copies the values to the output TTree.
                  */
-                input_tree->GetEntry(candidates[index]);
+                input_tree->GetEntry(row);
                 run = reader.get_run();
                 subrun = reader.get_subrun();
                 event = reader.get_event();
@@ -477,6 +489,7 @@ void sys::trees::copy_with_weight_systematics(cfg::ConfigurationTable & config, 
                  */
                 for(auto & [key, value] : systrees)
                     value->Fill();
+              } // End of loop over the selected rows of this neutrino.
 
                 // Save the index of the matched signal candidate.
                 saved_indices.push_back(index);
@@ -498,11 +511,14 @@ void sys::trees::copy_with_weight_systematics(cfg::ConfigurationTable & config, 
         {
             if(std::find(saved_indices.begin(), saved_indices.end(), key) != saved_indices.end())
                 continue;
-            input_tree->GetEntry(value);
-            run = std::get<0>(key);
-            subrun = std::get<1>(key);
-            event = std::get<2>(key);
-            nonmatched_tree->Fill();
+            for(size_t row : value)
+            {
+                input_tree->GetEntry(row);
+                run = std::get<0>(key);
+                subrun = std::get<1>(key);
+                event = std::get<2>(key);
+                nonmatched_tree->Fill();
+            }
         }
 
         // The primary use case for the non-matched TTree is to capture cosmics
