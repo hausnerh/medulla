@@ -758,7 +758,9 @@ submit_plots(){
 retrieve(){
     log "=== Stage 5: retrieve figures ==="
     ensure_creds || die "no credentials to pull figures"
-    local dst="$REPO/CCSidebandPlots_$STAMP" cfg fp bn
+    # Named after the run (PROJ_PREFIX = the --sel-toml label, or the mode's
+    # default), so signal and sideband downloads are told apart at a glance.
+    local dst="$REPO/Plots_${PROJ_PREFIX}_$STAMP" cfg fp bn n empty=()
     mkdir -p "$dst"
     for cfg in "${CONFIGS[@]}"; do
         mkdir -p "$dst/$cfg"
@@ -768,7 +770,11 @@ retrieve(){
             bn=$(basename "$fp")
             SL7RUN "ifdh cp '$OUT/$cfg/$bn' '$dst/$cfg/$bn'" >/dev/null 2>&1 || true
         done < <(SL7RUN "ifdh ls '$OUT/$cfg'" 2>/dev/null | grep -E '\.(png|pdf)$')
+        n=$(find "$dst/$cfg" -maxdepth 1 -type f \( -name '*.png' -o -name '*.pdf' \) | wc -l)
+        log "  $cfg: $n figure(s)"
+        [[ "$n" -eq 0 ]] && empty+=("$cfg")
     done
+    [[ ${#empty[@]} -gt 0 ]] && log "WARN: no figures retrieved for: ${empty[*]} — see that plot job's log in $DEBUG_DIR (plot:<config> lines above)"
     log "Figures -> $dst ; debug logs -> $DEBUG_DIR ; full log -> $LOGFILE"
 }
 
