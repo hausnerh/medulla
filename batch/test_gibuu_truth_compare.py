@@ -133,3 +133,14 @@ def test_end_to_end_with_list_file(tmp_path):
     assert 'Other NC 1γ: 33: 0.500' in text
     for stem, *_ in G.PLOTS:
         assert (out / f'{stem}.png').exists()
+
+
+def test_stride_reads_every_nth_file_and_its_pot(tmp_path):
+    g = write(tmp_path / 'genie.root', GENIE_EVENTS, 1e20)
+    b1 = write(tmp_path / 'gibuu1.root', GIBUU_EVENTS[:2], 1e20, first_evt=1)
+    b2 = write(tmp_path / 'gibuu2.root', GIBUU_EVENTS[2:], 3e20, first_evt=10)
+    out = tmp_path / 'out'
+    assert G.main(['--genie', g, '--gibuu', b1, b2, '--gibuu-stride', '2', '--jobs', '1',
+                   '--out', str(out), '--no-plots']) == 0
+    text = (out / 'truth_summary.txt').read_text()
+    assert 'gibuu  files 1  events 2  neutrinos 2  POT 1.0000e+20' in text

@@ -286,6 +286,9 @@ def main(argv=None):
     ap.add_argument('--genie', nargs='+', required=True, help='GENIE flat CAFs (files, globs, @lists)')
     ap.add_argument('--gibuu', nargs='+', required=True, help='GiBUU flat CAFs (files, globs, @lists)')
     ap.add_argument('--max-files', type=int, default=0, help='read only the first N files of each sample')
+    ap.add_argument('--genie-stride', type=int, default=1,
+                    help='read every Nth GENIE file (spread over all directories; POT is summed over the files read)')
+    ap.add_argument('--gibuu-stride', type=int, default=1, help='read every Nth GiBUU file')
     ap.add_argument('--jobs', type=int, default=4)
     ap.add_argument('--out', default='gibuu_truth')
     ap.add_argument('--no-plots', action='store_true')
@@ -293,7 +296,7 @@ def main(argv=None):
     os.makedirs(args.out, exist_ok=True)
     samples = {}
     for g in GENERATORS:
-        files = expand(getattr(args, g))
+        files = expand(getattr(args, g))[::getattr(args, f'{g}_stride')]
         if args.max_files:
             files = files[:args.max_files]
         print(f'{g}: reading {len(files)} files', flush=True)
