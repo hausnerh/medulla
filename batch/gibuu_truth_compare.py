@@ -22,7 +22,11 @@ that a difference in the generation volume of the two productions does not enter
 
 Double processing: every sample must have unique (run, subrun, event) keys. A
 repeated key means a file is in the list twice or two files hold the same events,
-which would inflate the POT and the statistics, so the script stops.
+which would inflate the POT and the statistics, so the script stops and writes
+<out>/<sample>_repeated_keys.txt. That report compares the truth content of each repeated
+key (number of neutrinos, summed energy and vertex): identical content in two files is
+double processing, while different content means distinct events share a key. Use
+--keys-only to run just this check, which reads only the small branches.
 
 Usage (gpvm, any python with uproot + awkward + matplotlib). The GiBUU list must be the
 SAM definition's files, not a directory glob: a production directory can hold undeclared
@@ -61,6 +65,7 @@ NU = ['rec.mc.nu.iscc', 'rec.mc.nu.pdg', 'rec.mc.nu.E', 'rec.mc.nu.genie_mode', 
       'rec.mc.nu.vtx.x', 'rec.mc.nu.vtx.y', 'rec.mc.nu.vtx.z']
 PRIM = ['rec.mc.nu.prim..length', 'rec.mc.nu.prim.pdg', 'rec.mc.nu.prim.genE', 'rec.mc.nu.prim.start_process']
 GENWEIGHT = 'rec.mc.nu.genweight'
+FINGERPRINT = ['rec.mc.nu.E', 'rec.mc.nu.vtx.x', 'rec.mc.nu.vtx.y', 'rec.mc.nu.vtx.z']
 
 
 def expand(specs):
@@ -108,6 +113,28 @@ def categorize(iscc, is_delta, n_gamma, n_p, n_pipm, n_pi0, n_e, n_mu):
     return np.select(rules, list(range(len(rules))), default=-1)
 
 
+def fingerprint(a):
+    """Per-event truth content: number of neutrinos, then summed E and vertex x, y, z."""
+    import awkward as ak
+    cols = [ak.to_numpy(ak.num(a['rec.mc.nu.E'], axis=1)).astype(float)]
+    cols += [ak.to_numpy(ak.sum(a[b], axis=1)).astype(float) for b in FINGERPRINT]
+    return np.stack(cols, axis=1)
+
+
+def read_keys(path, generator):
+    """Only the event keys, the truth fingerprint and the POT of one flat CAF (--keys-only)."""
+    import uproot
+    with uproot.open(path) as f:
+        t = f['recTree']
+        missing = [b for b in KEYS + FINGERPRINT if b not in t.keys()]
+        if missing:
+            raise RuntimeError(f'{path}: missing branches {missing}')
+        a = t.arrays(KEYS + FINGERPRINT, library='ak')
+        pot = float(np.sum(f['TotalPOT'].values()))
+    keys = np.stack([np.asarray(a[k]).astype(np.int64) for k in KEYS], axis=1)
+    return None, keys, pot, fingerprint(a)
+
+
 def read_file(path, generator):
     """Per-neutrino truth columns, the event keys and the POT of one flat CAF."""
     import awkward as ak
@@ -146,11 +173,56 @@ def read_file(path, generator):
     )
     cols['w_raw'] = flat(GENWEIGHT).astype(float) if generator == 'gibuu' else np.ones(len(cols['E']))
     keys = np.stack([ak.to_numpy(a[k]).astype(np.int64) for k in KEYS], axis=1)
-    return cols, keys, pot
+    return cols, keys, pot, fingerprint(a)
 
 
 def _read_one(args):
     return read_file(*args)
+
+
+def _read_keys_one(args):
+    return read_keys(*args)
+
+
+def repeat_report(files, parts, generator, out):
+    """Classify repeated event keys and write the files involved; returns a one-paragraph summary."""
+    keys = np.concatenate([p[1] for p in parts])
+    fp = np.concatenate([p[3] for p in parts])
+    fidx = np.repeat(np.arange(len(parts)), [len(p[1]) for p in parts])
+    _, inv, cnt = np.unique(keys, axis=0, return_inverse=True, return_counts=True)
+    inv = inv.ravel()
+    rows = np.flatnonzero(cnt[inv] > 1)
+    rows = rows[np.lexsort((fidx[rows], inv[rows]))]
+    groups = np.split(rows, np.flatnonzero(np.diff(inv[rows])) + 1) if len(rows) else []
+    same = [bool(np.allclose(fp[g], fp[g[0]], rtol=1e-6, atol=1e-6, equal_nan=True)) for g in groups]
+    by_files = {}
+    for g, s in zip(groups, same):
+        k = tuple(sorted({int(i) for i in fidx[g]}))
+        n, ns = by_files.get(k, (0, 0))
+        by_files[k] = (n + 1, ns + s)
+    n_same = sum(same)
+    n_diff = len(groups) - n_same
+    extra = len(rows) - len(groups)
+    text = (f'{generator}: {extra} repeated (run, subrun, event) keys in {len(files)} files '
+            f'({len(groups)} keys seen more than once, in {len(by_files)} sets of files).\n'
+            f'  identical truth content (double processing): {n_same} keys\n'
+            f'  different truth content (distinct events sharing a key): {n_diff} keys\n')
+    lines = [text, 'File sets, most repeated keys first (keys, of which identical content):']
+    for k, (n, ns) in sorted(by_files.items(), key=lambda kv: -kv[1][0]):
+        lines.append(f'  {n} keys, {ns} identical:')
+        lines += [f'    {files[i]}' for i in k]
+    lines.append('')
+    lines.append('First 50 repeated keys: run subrun event | file | n_nu sumE sum_vtx_x sum_vtx_y sum_vtx_z')
+    for g in groups[:50]:
+        for i in g:
+            lines.append(f'  {keys[i][0]} {keys[i][1]} {keys[i][2]} | {files[fidx[i]]} | '
+                         + ' '.join(f'{v:.6g}' for v in fp[i]))
+    if out:
+        path = os.path.join(out, f'{generator}_repeated_keys.txt')
+        with open(path, 'w') as f:
+            f.write('\n'.join(lines) + '\n')
+        text += f'  details: {path}\n'
+    return text
 
 
 class _Serial:
@@ -165,26 +237,29 @@ class _Serial:
         return map(fn, items)
 
 
-def load(files, generator, jobs):
-    """Concatenate every file of a sample; stop on repeated event keys."""
+def load(files, generator, jobs, out=None, keys_only=False):
+    """Concatenate every file of a sample; stop on repeated event keys (report written to out)."""
     if not files:
         raise SystemExit(f'{generator}: no files')
     if len(set(files)) != len(files):
         raise SystemExit(f'{generator}: {len(files) - len(set(files))} files are listed more than once')
     parts = []
     work = [(f, generator) for f in files]
+    reader = _read_keys_one if keys_only else _read_one
     with ProcessPoolExecutor(max_workers=jobs) if jobs > 1 else _Serial() as ex:
-        for i, part in enumerate(ex.map(_read_one, work, chunksize=8)):
+        for i, part in enumerate(ex.map(reader, work, chunksize=8)):
             parts.append(part)
             if (i + 1) % 500 == 0 or i + 1 == len(files):
                 print(f'  {generator}: {i + 1}/{len(files)} files', flush=True)
-    cols = {k: np.concatenate([p[0][k] for p in parts]) for k in parts[0][0]}
     keys = np.concatenate([p[1] for p in parts])
     pot = sum(p[2] for p in parts)
     uniq = np.unique(keys, axis=0)
     if len(uniq) != len(keys):
-        raise SystemExit(f'{generator}: {len(keys) - len(uniq)} repeated (run, subrun, event) keys in '
-                         f'{len(files)} files: events would be counted twice. Fix the file list first.')
+        raise SystemExit(repeat_report(files, parts, generator, out)
+                         + '  Stopping: events would be counted twice. Resolve this before any rates.')
+    if keys_only:
+        return None, dict(files=len(files), events=len(keys), pot=pot)
+    cols = {k: np.concatenate([p[0][k] for p in parts]) for k in parts[0][0]}
     w = cols['w_raw']
     bad = ~np.isfinite(w) | (w <= 0)
     cols['w'] = np.where(bad, 1.0, w)
@@ -292,6 +367,8 @@ def main(argv=None):
     ap.add_argument('--jobs', type=int, default=4)
     ap.add_argument('--out', default='gibuu_truth')
     ap.add_argument('--no-plots', action='store_true')
+    ap.add_argument('--keys-only', action='store_true',
+                    help='only check every sample for repeated event keys (reads the small branches)')
     args = ap.parse_args(argv)
     os.makedirs(args.out, exist_ok=True)
     samples = {}
@@ -300,7 +377,12 @@ def main(argv=None):
         if args.max_files:
             files = files[:args.max_files]
         print(f'{g}: reading {len(files)} files', flush=True)
-        samples[g] = load(files, g, args.jobs)
+        samples[g] = load(files, g, args.jobs, args.out, args.keys_only)
+        if args.keys_only:
+            i = samples[g][1]
+            print(f'{g}: {i["files"]} files, {i["events"]} events, POT {i["pot"]:.4e}, all keys unique', flush=True)
+    if args.keys_only:
+        return 0
     summary(samples, args.out)
     if not args.no_plots:
         plots(samples, args.out)

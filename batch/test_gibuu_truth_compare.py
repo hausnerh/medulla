@@ -107,6 +107,29 @@ def test_repeated_events_stop_the_run(tmp_path):
         G.load([a, a], 'genie', 1)
 
 
+def test_repeat_report_separates_copies_from_shared_keys(tmp_path):
+    a = write(tmp_path / 'a.root', GENIE_EVENTS[:3], 1e20)
+    copy = write(tmp_path / 'copy.root', GENIE_EVENTS[:2], 1e20)                 # same events, same keys
+    other = write(tmp_path / 'other.root', [[nu(E=2.5, prims=[GAMMA])], [nu(E=3.0, prims=[GAMMA])]], 1e20, first_evt=3)  # key 3: a different event
+    with pytest.raises(SystemExit) as e:
+        G.load([a, copy, other], 'genie', 1, str(tmp_path), keys_only=True)
+    msg = str(e.value)
+    assert '3 repeated' in msg
+    assert 'identical truth content (double processing): 2 keys' in msg
+    assert 'different truth content (distinct events sharing a key): 1 keys' in msg
+    report = (tmp_path / 'genie_repeated_keys.txt').read_text()
+    assert '2 keys, 2 identical:' in report and '1 keys, 0 identical:' in report
+    assert str(copy) in report and str(other) in report
+
+
+def test_keys_only_reads_no_truth_and_writes_no_tables(tmp_path):
+    g = write(tmp_path / 'genie.root', GENIE_EVENTS, 1e20)
+    b = write(tmp_path / 'gibuu.root', GIBUU_EVENTS, 1e20)
+    out = tmp_path / 'out'
+    assert G.main(['--genie', g, '--gibuu', b, '--jobs', '1', '--out', str(out), '--keys-only']) == 0
+    assert not (out / 'truth_summary.txt').exists()
+
+
 def test_missing_branch_is_an_error(tmp_path):
     p = str(tmp_path / 'x.root')
     with uproot.recreate(p) as f:
