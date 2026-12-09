@@ -88,6 +88,25 @@ true_category             = "0*reco_gOre_topology + 14"
 reco_delta_mass_P_dev     = "abs(reco_delta_mass_P - 1232)"
 n_selected_flag           = "0*reco_gOre_topology + 1"
 
+# Overlay cosmics: the cv MC's reco interactions with no true neutrino
+# (`<tree>_nonmatched`, true_category NaN or 9; neutrinos that merely lack
+# weights would carry a 0-8 category and were checked to be absent). The
+# overlay MC carries the cosmics of a neutrino-triggered readout, which are in
+# the on-beam data but in neither the matched tree nor off-beam (off-beam only
+# models readouts with no neutrino). Same POT scaling as `mc`, same cosmic
+# slot as off-beam (one "Cosmic / Non-nu" entry). No flux/xsec weights apply;
+# its statistical uncertainty is part of "MC Stat.". No detector variations
+# exist for these rows.
+[samples.mc_overlay]
+key = 'full'
+exposure_type = 'pot'
+trees = ['selected_nonfid_NgNp_nm1_delta_mass_nonmatched']
+
+[samples.mc_overlay.precompute]
+true_category             = "0*reco_gOre_topology + 14"
+reco_delta_mass_P_dev     = "abs(reco_delta_mass_P - 1232)"
+n_selected_flag           = "0*reco_gOre_topology + 1"
+
 [[systematic_recipe]]
 name = 'total'
 label = 'Total syst.'
@@ -181,7 +200,7 @@ artists = [{type = 'SpineSpectra1D', yrange = 1.4, variable = 'reco_leading_prim
 name = 'fracunc_reco_leading_primary_gOre_primary_softmax'
 type = 'SimpleFigure'
 style = 'selected_icarus_nonfid_NgNp'
-artists = [{type = 'SpineFracUncertainty1D', variable = 'reco_leading_primary_gOre_primary_softmax', yrange = 1.5, sources = [{label = 'Flux', pattern = '_Flux$'}, {label = 'Cross Section (GENIE)', pattern = '^(GENIEReWeight|ZExpPCA)'}, {label = 'Detector', pattern = '^var[0-9]{2}$'}, {label = 'MC Stat.', pattern = '^mc_statistical$'}, {label = 'Cosmic (Off-beam) Stat.', pattern = '^offbeam_statistical$'}]}]
+artists = [{type = 'SpineFracUncertainty1D', variable = 'reco_leading_primary_gOre_primary_softmax', yrange = 1.5, sources = [{label = 'Flux', pattern = '_Flux$'}, {label = 'Cross Section (GENIE)', pattern = '^(GENIEReWeight|ZExpPCA)'}, {label = 'Detector', pattern = '^var[0-9]{2}$'}, {label = 'MC Stat.', pattern = '^mc(_overlay)?_statistical$'}, {label = 'Cosmic (Off-beam) Stat.', pattern = '^offbeam_statistical$'}]}]
 
 [[figure]]
 name = 'fracunc_det_reco_leading_primary_gOre_primary_softmax'
@@ -193,7 +212,7 @@ artists = [{type = 'SpineFracUncertainty1D', variable = 'reco_leading_primary_gO
 name = 'fracunc_reco_leading_primary_gOre_shower_ke'
 type = 'SimpleFigure'
 style = 'selected_icarus_nonfid_NgNp'
-artists = [{type = 'SpineFracUncertainty1D', variable = 'reco_leading_primary_gOre_shower_ke', yrange = 1.5, sources = [{label = 'Flux', pattern = '_Flux$'}, {label = 'Cross Section (GENIE)', pattern = '^(GENIEReWeight|ZExpPCA)'}, {label = 'Detector', pattern = '^var[0-9]{2}$'}, {label = 'MC Stat.', pattern = '^mc_statistical$'}, {label = 'Cosmic (Off-beam) Stat.', pattern = '^offbeam_statistical$'}]}]
+artists = [{type = 'SpineFracUncertainty1D', variable = 'reco_leading_primary_gOre_shower_ke', yrange = 1.5, sources = [{label = 'Flux', pattern = '_Flux$'}, {label = 'Cross Section (GENIE)', pattern = '^(GENIEReWeight|ZExpPCA)'}, {label = 'Detector', pattern = '^var[0-9]{2}$'}, {label = 'MC Stat.', pattern = '^mc(_overlay)?_statistical$'}, {label = 'Cosmic (Off-beam) Stat.', pattern = '^offbeam_statistical$'}]}]
 
 [[figure]]
 name = 'fracunc_det_reco_leading_primary_gOre_shower_ke'
@@ -205,7 +224,7 @@ artists = [{type = 'SpineFracUncertainty1D', variable = 'reco_leading_primary_gO
 name = 'fracunc_reco_leading_primary_gOre_start_dedx'
 type = 'SimpleFigure'
 style = 'selected_icarus_nonfid_NgNp'
-artists = [{type = 'SpineFracUncertainty1D', variable = 'reco_leading_primary_gOre_start_dedx', yrange = 1.5, sources = [{label = 'Flux', pattern = '_Flux$'}, {label = 'Cross Section (GENIE)', pattern = '^(GENIEReWeight|ZExpPCA)'}, {label = 'Detector', pattern = '^var[0-9]{2}$'}, {label = 'MC Stat.', pattern = '^mc_statistical$'}, {label = 'Cosmic (Off-beam) Stat.', pattern = '^offbeam_statistical$'}]}]
+artists = [{type = 'SpineFracUncertainty1D', variable = 'reco_leading_primary_gOre_start_dedx', yrange = 1.5, sources = [{label = 'Flux', pattern = '_Flux$'}, {label = 'Cross Section (GENIE)', pattern = '^(GENIEReWeight|ZExpPCA)'}, {label = 'Detector', pattern = '^var[0-9]{2}$'}, {label = 'MC Stat.', pattern = '^mc(_overlay)?_statistical$'}, {label = 'Cosmic (Off-beam) Stat.', pattern = '^offbeam_statistical$'}]}]
 
 [[figure]]
 name = 'fracunc_det_reco_leading_primary_gOre_start_dedx'
@@ -217,7 +236,7 @@ artists = [{type = 'SpineFracUncertainty1D', variable = 'reco_leading_primary_gO
 name = 'fracunc_reco_leading_primary_gOre_photon_softmax'
 type = 'SimpleFigure'
 style = 'selected_icarus_nonfid_NgNp'
-artists = [{type = 'SpineFracUncertainty1D', variable = 'reco_leading_primary_gOre_photon_softmax', yrange = 1.5, sources = [{label = 'Flux', pattern = '_Flux$'}, {label = 'Cross Section (GENIE)', pattern = '^(GENIEReWeight|ZExpPCA)'}, {label = 'Detector', pattern = '^var[0-9]{2}$'}, {label = 'MC Stat.', pattern = '^mc_statistical$'}, {label = 'Cosmic (Off-beam) Stat.', pattern = '^offbeam_statistical$'}]}]
+artists = [{type = 'SpineFracUncertainty1D', variable = 'reco_leading_primary_gOre_photon_softmax', yrange = 1.5, sources = [{label = 'Flux', pattern = '_Flux$'}, {label = 'Cross Section (GENIE)', pattern = '^(GENIEReWeight|ZExpPCA)'}, {label = 'Detector', pattern = '^var[0-9]{2}$'}, {label = 'MC Stat.', pattern = '^mc(_overlay)?_statistical$'}, {label = 'Cosmic (Off-beam) Stat.', pattern = '^offbeam_statistical$'}]}]
 
 [[figure]]
 name = 'fracunc_det_reco_leading_primary_gOre_photon_softmax'
@@ -229,7 +248,7 @@ artists = [{type = 'SpineFracUncertainty1D', variable = 'reco_leading_primary_gO
 name = 'fracunc_reco_delta_mass_P'
 type = 'SimpleFigure'
 style = 'selected_icarus_nonfid_NgNp'
-artists = [{type = 'SpineFracUncertainty1D', variable = 'reco_delta_mass_P', yrange = 1.5, sources = [{label = 'Flux', pattern = '_Flux$'}, {label = 'Cross Section (GENIE)', pattern = '^(GENIEReWeight|ZExpPCA)'}, {label = 'Detector', pattern = '^var[0-9]{2}$'}, {label = 'MC Stat.', pattern = '^mc_statistical$'}, {label = 'Cosmic (Off-beam) Stat.', pattern = '^offbeam_statistical$'}]}]
+artists = [{type = 'SpineFracUncertainty1D', variable = 'reco_delta_mass_P', yrange = 1.5, sources = [{label = 'Flux', pattern = '_Flux$'}, {label = 'Cross Section (GENIE)', pattern = '^(GENIEReWeight|ZExpPCA)'}, {label = 'Detector', pattern = '^var[0-9]{2}$'}, {label = 'MC Stat.', pattern = '^mc(_overlay)?_statistical$'}, {label = 'Cosmic (Off-beam) Stat.', pattern = '^offbeam_statistical$'}]}]
 
 [[figure]]
 name = 'fracunc_det_reco_delta_mass_P'
@@ -241,7 +260,7 @@ artists = [{type = 'SpineFracUncertainty1D', variable = 'reco_delta_mass_P', yra
 name = 'fracunc_reco_delta_mass_P_dev'
 type = 'SimpleFigure'
 style = 'selected_icarus_nonfid_NgNp'
-artists = [{type = 'SpineFracUncertainty1D', variable = 'reco_delta_mass_P_dev', yrange = 1.5, sources = [{label = 'Flux', pattern = '_Flux$'}, {label = 'Cross Section (GENIE)', pattern = '^(GENIEReWeight|ZExpPCA)'}, {label = 'Detector', pattern = '^var[0-9]{2}$'}, {label = 'MC Stat.', pattern = '^mc_statistical$'}, {label = 'Cosmic (Off-beam) Stat.', pattern = '^offbeam_statistical$'}]}]
+artists = [{type = 'SpineFracUncertainty1D', variable = 'reco_delta_mass_P_dev', yrange = 1.5, sources = [{label = 'Flux', pattern = '_Flux$'}, {label = 'Cross Section (GENIE)', pattern = '^(GENIEReWeight|ZExpPCA)'}, {label = 'Detector', pattern = '^var[0-9]{2}$'}, {label = 'MC Stat.', pattern = '^mc(_overlay)?_statistical$'}, {label = 'Cosmic (Off-beam) Stat.', pattern = '^offbeam_statistical$'}]}]
 
 [[figure]]
 name = 'fracunc_det_reco_delta_mass_P_dev'
@@ -253,7 +272,7 @@ artists = [{type = 'SpineFracUncertainty1D', variable = 'reco_delta_mass_P_dev',
 name = 'fracunc_reco_leading_primary_proton_primary_softmax'
 type = 'SimpleFigure'
 style = 'selected_icarus_nonfid_NgNp'
-artists = [{type = 'SpineFracUncertainty1D', variable = 'reco_leading_primary_proton_primary_softmax', yrange = 1.5, sources = [{label = 'Flux', pattern = '_Flux$'}, {label = 'Cross Section (GENIE)', pattern = '^(GENIEReWeight|ZExpPCA)'}, {label = 'Detector', pattern = '^var[0-9]{2}$'}, {label = 'MC Stat.', pattern = '^mc_statistical$'}, {label = 'Cosmic (Off-beam) Stat.', pattern = '^offbeam_statistical$'}]}]
+artists = [{type = 'SpineFracUncertainty1D', variable = 'reco_leading_primary_proton_primary_softmax', yrange = 1.5, sources = [{label = 'Flux', pattern = '_Flux$'}, {label = 'Cross Section (GENIE)', pattern = '^(GENIEReWeight|ZExpPCA)'}, {label = 'Detector', pattern = '^var[0-9]{2}$'}, {label = 'MC Stat.', pattern = '^mc(_overlay)?_statistical$'}, {label = 'Cosmic (Off-beam) Stat.', pattern = '^offbeam_statistical$'}]}]
 
 [[figure]]
 name = 'fracunc_det_reco_leading_primary_proton_primary_softmax'

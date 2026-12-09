@@ -77,6 +77,25 @@ true_category         = "0*reco_gOre_topology + 9"
 reco_delta_mass_P_dev = "abs(reco_delta_mass_P - 1232)"
 n_selected_flag       = "0*reco_gOre_topology + 1"
 
+# Overlay cosmics: the cv MC's reco interactions with no true neutrino
+# (`<tree>_nonmatched`, true_category NaN or 9; neutrinos that merely lack
+# weights would carry a 0-8 category and were checked to be absent). The
+# overlay MC carries the cosmics of a neutrino-triggered readout, which are in
+# the on-beam data but in neither the matched tree nor off-beam (off-beam only
+# models readouts with no neutrino). Same POT scaling as `mc`, same cosmic
+# slot as off-beam (one "Cosmic / Non-nu" entry). No flux/xsec weights apply;
+# its statistical uncertainty is part of "MC Stat.". No detector variations
+# exist for these rows.
+[samples.mc_overlay]
+key = 'full'
+exposure_type = 'pot'
+trees = ['selected_1g1p_nm1_gOre_softmax_nonmatched']
+
+[samples.mc_overlay.precompute]
+true_category         = "0*reco_gOre_topology + 9"
+reco_delta_mass_P_dev = "abs(reco_delta_mass_P - 1232)"
+n_selected_flag       = "0*reco_gOre_topology + 1"
+
 [[systematic_recipe]]
 name = 'total'
 label = 'Total syst.'
