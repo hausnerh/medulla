@@ -272,12 +272,33 @@ log(){ echo "[$(date -u +%H:%M:%S)] $*" | tee -a "$LOGFILE"; }
 die(){ log "FATAL: $*"; exit 1; }
 
 # ---- credentials (native) --------------------------------------------
+# Seconds of life left in the bearer token in file $1 (its JWT "exp" claim);
+# empty if the file is missing or not a readable token.
+token_secs_left(){
+    local f="$1" payload exp
+    [[ -s "$f" ]] || return 0
+    payload=$(cut -d. -f2 < "$f" | tr -- '-_' '+/')
+    while (( ${#payload} % 4 )); do payload+='='; done
+    exp=$(printf '%s' "$payload" | base64 -d 2>/dev/null | grep -oE '"exp" *: *[0-9]+' | grep -oE '[0-9]+$')
+    [[ -n "$exp" ]] && echo $(( exp - $(date +%s) ))
+}
+# A bearer token lives ~3 h, so a token FILE outliving a 20+ h systematics
+# stage is not a valid token: the old existence test passed on a stale file and
+# Stage 4's ifdh cp then failed with HTTP 401. Require TOKEN_MIN_SECS of life,
+# trying one non-interactive htgettoken refresh (needs the Kerberos ticket).
+TOKEN_MIN_SECS=600
 check_creds(){
-    local kok=1 tok=1 uid; uid=$(id -u)
+    local kok=1 tok=1 uid tf left; uid=$(id -u)
+    tf="${BEARER_TOKEN_FILE:-/run/user/$uid/bt_u$uid}"
     klist -s 2>/dev/null || kok=0
-    [[ -s "${BEARER_TOKEN_FILE:-/run/user/$uid/bt_u$uid}" ]] || tok=0
+    left=$(token_secs_left "$tf")
+    if [[ -z "$left" || "$left" -lt "$TOKEN_MIN_SECS" ]] && [[ "$kok" -eq 1 ]]; then
+        NAT "htgettoken -a htvaultprod.fnal.gov -i icarus --nooidc" >/dev/null 2>&1 || true
+        left=$(token_secs_left "$tf")
+    fi
+    [[ -n "$left" && "$left" -ge "$TOKEN_MIN_SECS" ]] || tok=0
     if [[ "$kok" -eq 0 || "$tok" -eq 0 ]]; then
-        log "CREDS: kerberos=$([[ $kok -eq 1 ]] && echo OK || echo MISSING) bearer=$([[ $tok -eq 1 ]] && echo OK || echo MISSING)"
+        log "CREDS: kerberos=$([[ $kok -eq 1 ]] && echo OK || echo MISSING) bearer=$([[ $tok -eq 1 ]] && echo OK || echo "MISSING/EXPIRING (${left:-no token}s left)")"
         log "CREDS: renew in another shell and this script will pick it up:"
         log "         kinit ; htgettoken -a htvaultprod.fnal.gov -i icarus"
         return 1
