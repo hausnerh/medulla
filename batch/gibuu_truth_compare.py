@@ -20,13 +20,18 @@ Rates are given in the ICARUS active volume (AV) and in medulla's fiducial volum
 (FV, the reco fiducial_cut applied to the true vertex, dangling cable included), so
 that a difference in the generation volume of the two productions does not enter.
 
-Double processing: every sample must have unique (run, subrun, event) keys. A
-repeated key means a file is in the list twice or two files hold the same events,
-which would inflate the POT and the statistics, so the script stops and writes
-<out>/<sample>_repeated_keys.txt. That report compares the truth content of each repeated
-key (number of neutrinos, summed energy and vertex): identical content in two files is
-double processing, while different content means distinct events share a key. Use
---keys-only to run just this check, which reads only the small branches.
+True vertex: rec.mc.nu.position. Both the GENIE (icarus_run2_cvmc) and the GiBUU flat
+CAFs leave rec.mc.nu.vtx NaN for every neutrino and fill position (checked on one file
+of each, 2026-12-09), so the script reads position and stops on any NaN vertex.
+
+Double processing: an event is identified by its (run, subrun, event) key AND its truth
+content (number of neutrinos, summed energy and vertex). The key alone is not unique in
+overlay MC: the GENIE cv sample has 400 keys shared by two files each (8 file pairs)
+whose neutrinos differ, i.e. distinct simulated events on the same overlaid data
+event. Those are kept and counted in the summary. A repeated key with identical truth
+content is the same event twice, which would inflate the POT and the statistics, so the
+script stops. Either way <out>/<sample>_repeated_keys.txt lists the keys and files.
+Use --keys-only to run just this check, which reads only the small branches.
 
 Usage (gpvm, any python with uproot + awkward + matplotlib). The GiBUU list must be the
 SAM definition's files, not a directory glob: a production directory can hold undeclared
@@ -62,10 +67,11 @@ GENERATORS = ('genie', 'gibuu')
 
 KEYS = ['rec.hdr.run', 'rec.hdr.subrun', 'rec.hdr.evt']
 NU = ['rec.mc.nu.iscc', 'rec.mc.nu.pdg', 'rec.mc.nu.E', 'rec.mc.nu.genie_mode', 'rec.mc.nu.resnum',
-      'rec.mc.nu.vtx.x', 'rec.mc.nu.vtx.y', 'rec.mc.nu.vtx.z']
+      'rec.mc.nu.position.x', 'rec.mc.nu.position.y', 'rec.mc.nu.position.z']
 PRIM = ['rec.mc.nu.prim..length', 'rec.mc.nu.prim.pdg', 'rec.mc.nu.prim.genE', 'rec.mc.nu.prim.start_process']
 GENWEIGHT = 'rec.mc.nu.genweight'
-FINGERPRINT = ['rec.mc.nu.E', 'rec.mc.nu.vtx.x', 'rec.mc.nu.vtx.y', 'rec.mc.nu.vtx.z']
+VTX = ['rec.mc.nu.position.x', 'rec.mc.nu.position.y', 'rec.mc.nu.position.z']
+FINGERPRINT = ['rec.mc.nu.E'] + VTX
 
 
 def expand(specs):
@@ -113,6 +119,15 @@ def categorize(iscc, is_delta, n_gamma, n_p, n_pipm, n_pi0, n_e, n_mu):
     return np.select(rules, list(range(len(rules))), default=-1)
 
 
+def check_vertex(a, path):
+    """Stop on a NaN true vertex: it would silently drop the neutrino from the AV and FV."""
+    import awkward as ak
+    for b in VTX:
+        n = int(np.sum(~np.isfinite(ak.to_numpy(ak.flatten(a[b])).astype(float))))
+        if n:
+            raise RuntimeError(f'{path}: {n} neutrinos with a NaN true vertex in {b}')
+
+
 def fingerprint(a):
     """Per-event truth content: number of neutrinos, then summed E and vertex x, y, z."""
     import awkward as ak
@@ -131,6 +146,7 @@ def read_keys(path, generator):
             raise RuntimeError(f'{path}: missing branches {missing}')
         a = t.arrays(KEYS + FINGERPRINT, library='ak')
         pot = float(np.sum(f['TotalPOT'].values()))
+    check_vertex(a, path)
     keys = np.stack([np.asarray(a[k]).astype(np.int64) for k in KEYS], axis=1)
     return None, keys, pot, fingerprint(a)
 
@@ -147,6 +163,7 @@ def read_file(path, generator):
             raise RuntimeError(f'{path}: missing branches {missing}')
         a = t.arrays(need, library='ak')
         pot = float(np.sum(f['TotalPOT'].values()))
+    check_vertex(a, path)
     flat = lambda b: ak.to_numpy(ak.flatten(a[b]))            # noqa: E731  one row per neutrino
     plen = ak.flatten(a['rec.mc.nu.prim..length'])
     nprim = len(ak.flatten(a['rec.mc.nu.prim.pdg']))
@@ -163,7 +180,7 @@ def read_file(path, generator):
         iscc=flat('rec.mc.nu.iscc').astype(bool),
         pdg=flat('rec.mc.nu.pdg'), E=flat('rec.mc.nu.E'), mode=flat('rec.mc.nu.genie_mode'),
         resnum=flat('rec.mc.nu.resnum'),
-        x=flat('rec.mc.nu.vtx.x'), y=flat('rec.mc.nu.vtx.y'), z=flat('rec.mc.nu.vtx.z'),
+        x=flat(VTX[0]), y=flat(VTX[1]), z=flat(VTX[2]),
         n_gamma=count(gamma), n_p=count(proton),
         n_pipm=count((apdg == 211) & (e - PION_MASS >= PION_THR)),
         n_pi0=count((pdg == 111) & (sp == 0)),
@@ -185,7 +202,9 @@ def _read_keys_one(args):
 
 
 def repeat_report(files, parts, generator, out):
-    """Classify repeated event keys and write the files involved; returns a one-paragraph summary."""
+    """Classify repeated event keys and write the files involved.
+
+    Returns (summary text, keys with identical truth content, extra rows that are distinct events)."""
     keys = np.concatenate([p[1] for p in parts])
     fp = np.concatenate([p[3] for p in parts])
     fidx = np.repeat(np.arange(len(parts)), [len(p[1]) for p in parts])
@@ -203,6 +222,7 @@ def repeat_report(files, parts, generator, out):
     n_same = sum(same)
     n_diff = len(groups) - n_same
     extra = len(rows) - len(groups)
+    extra_diff = sum(len(g) - 1 for g, sm in zip(groups, same) if not sm)
     text = (f'{generator}: {extra} repeated (run, subrun, event) keys in {len(files)} files '
             f'({len(groups)} keys seen more than once, in {len(by_files)} sets of files).\n'
             f'  identical truth content (double processing): {n_same} keys\n'
@@ -212,7 +232,7 @@ def repeat_report(files, parts, generator, out):
         lines.append(f'  {n} keys, {ns} identical:')
         lines += [f'    {files[i]}' for i in k]
     lines.append('')
-    lines.append('First 50 repeated keys: run subrun event | file | n_nu sumE sum_vtx_x sum_vtx_y sum_vtx_z')
+    lines.append('First 50 repeated keys: run subrun event | file | n_nu sumE sum_x sum_y sum_z')
     for g in groups[:50]:
         for i in g:
             lines.append(f'  {keys[i][0]} {keys[i][1]} {keys[i][2]} | {files[fidx[i]]} | '
@@ -222,7 +242,7 @@ def repeat_report(files, parts, generator, out):
         with open(path, 'w') as f:
             f.write('\n'.join(lines) + '\n')
         text += f'  details: {path}\n'
-    return text
+    return text, n_same, extra_diff
 
 
 class _Serial:
@@ -254,11 +274,14 @@ def load(files, generator, jobs, out=None, keys_only=False):
     keys = np.concatenate([p[1] for p in parts])
     pot = sum(p[2] for p in parts)
     uniq = np.unique(keys, axis=0)
+    shared = 0
     if len(uniq) != len(keys):
-        raise SystemExit(repeat_report(files, parts, generator, out)
-                         + '  Stopping: events would be counted twice. Resolve this before any rates.')
+        text, n_same, shared = repeat_report(files, parts, generator, out)
+        if n_same:
+            raise SystemExit(text + '  Stopping: events would be counted twice. Resolve this before any rates.')
+        print(text + '  Kept: every repeated key holds different events, so no event is counted twice.', flush=True)
     if keys_only:
-        return None, dict(files=len(files), events=len(keys), pot=pot)
+        return None, dict(files=len(files), events=len(keys), pot=pot, shared_keys=shared)
     cols = {k: np.concatenate([p[0][k] for p in parts]) for k in parts[0][0]}
     w = cols['w_raw']
     bad = ~np.isfinite(w) | (w <= 0)
@@ -269,6 +292,7 @@ def load(files, generator, jobs, out=None, keys_only=False):
     cols['av'] = in_av(cols['x'], cols['y'], cols['z'])
     cols['fv'] = in_fv(cols['x'], cols['y'], cols['z'])
     info = dict(files=len(files), events=len(keys), neutrinos=len(w), pot=pot, guarded=int(bad.sum()),
+                shared_keys=shared,
                 w_mean=float(np.mean(cols['w'])) if len(w) else math.nan)
     return cols, info
 
@@ -289,7 +313,8 @@ def summary(samples, out):
     lines = []
     for g, (cols, info) in samples.items():
         lines.append(f"{g:6s} files {info['files']}  events {info['events']}  neutrinos {info['neutrinos']}  "
-                     f"POT {info['pot']:.4e}  mean weight {info['w_mean']:.4f}  weights set to 1 (NaN/<=0): {info['guarded']}")
+                     f"POT {info['pot']:.4e}  mean weight {info['w_mean']:.4f}  weights set to 1 (NaN/<=0): {info['guarded']}  "
+                     f"distinct events on a shared key: {info['shared_keys']}")
     rows = []
     for vol in ('av', 'fv'):
         r = {g: rates(cols, info['pot'], vol) for g, (cols, info) in samples.items()}
@@ -380,7 +405,8 @@ def main(argv=None):
         samples[g] = load(files, g, args.jobs, args.out, args.keys_only)
         if args.keys_only:
             i = samples[g][1]
-            print(f'{g}: {i["files"]} files, {i["events"]} events, POT {i["pot"]:.4e}, all keys unique', flush=True)
+            print(f'{g}: {i["files"]} files, {i["events"]} events, POT {i["pot"]:.4e}, no event twice '
+                  f'({i["shared_keys"]} distinct events on a shared key)', flush=True)
     if args.keys_only:
         return 0
     summary(samples, args.out)

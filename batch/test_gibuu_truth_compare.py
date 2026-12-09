@@ -39,9 +39,9 @@ def write(path, events, pot, run=1, first_evt=1):
         'rec.mc.nu.genie_mode': jag(lambda n: n['mode'], np.int32),
         'rec.mc.nu.resnum': jag(lambda n: n['resnum'], np.int32),
         'rec.mc.nu.genweight': jag(lambda n: n['w'], np.float32),
-        'rec.mc.nu.vtx.x': jag(lambda n: n['vtx'][0], np.float32),
-        'rec.mc.nu.vtx.y': jag(lambda n: n['vtx'][1], np.float32),
-        'rec.mc.nu.vtx.z': jag(lambda n: n['vtx'][2], np.float32),
+        'rec.mc.nu.position.x': jag(lambda n: n['vtx'][0], np.float32),
+        'rec.mc.nu.position.y': jag(lambda n: n['vtx'][1], np.float32),
+        'rec.mc.nu.position.z': jag(lambda n: n['vtx'][2], np.float32),
         'rec.mc.nu.prim..length': jag(lambda n: len(n['prims']), np.int32),
         'rec.mc.nu.prim.pdg': prim(0, np.int32),
         'rec.mc.nu.prim.genE': prim(1, np.float32),
@@ -120,6 +120,22 @@ def test_repeat_report_separates_copies_from_shared_keys(tmp_path):
     report = (tmp_path / 'genie_repeated_keys.txt').read_text()
     assert '2 keys, 2 identical:' in report and '1 keys, 0 identical:' in report
     assert str(copy) in report and str(other) in report
+
+
+def test_distinct_events_on_a_shared_key_are_kept(tmp_path):
+    a = write(tmp_path / 'a.root', GENIE_EVENTS[:3], 1e20)
+    other = write(tmp_path / 'other.root', [[nu(E=2.5, prims=[GAMMA])], [nu(E=3.0, prims=[GAMMA])]], 1e20, first_evt=3)
+    cols, info = G.load([a, other], 'genie', 1, str(tmp_path))
+    assert info['events'] == 5 and info['shared_keys'] == 1 and len(cols['cat']) == 5
+    assert (tmp_path / 'genie_repeated_keys.txt').exists()
+
+
+def test_nan_vertex_is_an_error(tmp_path):
+    p = write(tmp_path / 'nan.root', [[nu(vtx=(math.nan, 0.0, 0.0), prims=[GAMMA])]], 1e20)
+    with pytest.raises(RuntimeError, match='NaN true vertex'):
+        G.read_file(p, 'genie')
+    with pytest.raises(RuntimeError, match='NaN true vertex'):
+        G.read_keys(p, 'genie')
 
 
 def test_keys_only_reads_no_truth_and_writes_no_tables(tmp_path):
