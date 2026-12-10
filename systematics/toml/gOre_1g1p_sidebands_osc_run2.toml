@@ -100,6 +100,14 @@ destination = 'events/offbeam/'
 name = 'selected_nonfid_NgNp_stage1'
 action = 'copy'
 
+# dirt (out-of-cryostat neutrinos; own POT). Copied stat-only: its weights live in the dirt
+# CAFs, which the cv weight list does not read, so no flux/xsec weights are applied to it.
+[[tree]]
+origin = 'events/dirt/selected_nonfid_NgNp_stage1'
+destination = 'events/dirt/'
+name = 'selected_nonfid_NgNp_stage1'
+action = 'copy'
+
 [[tree]]
 origin = 'events/onbeam/selected_nonfid_NgNp_stage1'
 destination = 'events/onbeam/'
@@ -119,6 +127,14 @@ destination = 'events/offbeam/'
 name = 'selected_nonfid_NgNp_stage2'
 action = 'copy'
 
+# dirt (out-of-cryostat neutrinos; own POT). Copied stat-only: its weights live in the dirt
+# CAFs, which the cv weight list does not read, so no flux/xsec weights are applied to it.
+[[tree]]
+origin = 'events/dirt/selected_nonfid_NgNp_stage2'
+destination = 'events/dirt/'
+name = 'selected_nonfid_NgNp_stage2'
+action = 'copy'
+
 [[tree]]
 origin = 'events/onbeam/selected_nonfid_NgNp_stage2'
 destination = 'events/onbeam/'
@@ -135,6 +151,14 @@ table_types = ['multisim', 'multisigma', 'variation']
 [[tree]]
 origin = 'events/offbeam/selected_nonfid_NgNp_stage3'
 destination = 'events/offbeam/'
+name = 'selected_nonfid_NgNp_stage3'
+action = 'copy'
+
+# dirt (out-of-cryostat neutrinos; own POT). Copied stat-only: its weights live in the dirt
+# CAFs, which the cv weight list does not read, so no flux/xsec weights are applied to it.
+[[tree]]
+origin = 'events/dirt/selected_nonfid_NgNp_stage3'
+destination = 'events/dirt/'
 name = 'selected_nonfid_NgNp_stage3'
 action = 'copy'
 
@@ -158,6 +182,14 @@ destination = 'events/offbeam/'
 name = 'selected_nonfid_NgNp_nm1_gOre_softmax'
 action = 'copy'
 
+# dirt (out-of-cryostat neutrinos; own POT). Copied stat-only: its weights live in the dirt
+# CAFs, which the cv weight list does not read, so no flux/xsec weights are applied to it.
+[[tree]]
+origin = 'events/dirt/selected_nonfid_NgNp_nm1_gOre_softmax'
+destination = 'events/dirt/'
+name = 'selected_nonfid_NgNp_nm1_gOre_softmax'
+action = 'copy'
+
 [[tree]]
 origin = 'events/onbeam/selected_nonfid_NgNp_nm1_gOre_softmax'
 destination = 'events/onbeam/'
@@ -177,6 +209,14 @@ destination = 'events/offbeam/'
 name = 'selected_nonfid_NgNp_nm1_second_shower'
 action = 'copy'
 
+# dirt (out-of-cryostat neutrinos; own POT). Copied stat-only: its weights live in the dirt
+# CAFs, which the cv weight list does not read, so no flux/xsec weights are applied to it.
+[[tree]]
+origin = 'events/dirt/selected_nonfid_NgNp_nm1_second_shower'
+destination = 'events/dirt/'
+name = 'selected_nonfid_NgNp_nm1_second_shower'
+action = 'copy'
+
 [[tree]]
 origin = 'events/onbeam/selected_nonfid_NgNp_nm1_second_shower'
 destination = 'events/onbeam/'
@@ -193,6 +233,14 @@ table_types = ['multisim', 'multisigma', 'variation']
 [[tree]]
 origin = 'events/offbeam/selected_nonfid_NgNp_nm1_delta_mass'
 destination = 'events/offbeam/'
+name = 'selected_nonfid_NgNp_nm1_delta_mass'
+action = 'copy'
+
+# dirt (out-of-cryostat neutrinos; own POT). Copied stat-only: its weights live in the dirt
+# CAFs, which the cv weight list does not read, so no flux/xsec weights are applied to it.
+[[tree]]
+origin = 'events/dirt/selected_nonfid_NgNp_nm1_delta_mass'
+destination = 'events/dirt/'
 name = 'selected_nonfid_NgNp_nm1_delta_mass'
 action = 'copy'
 
