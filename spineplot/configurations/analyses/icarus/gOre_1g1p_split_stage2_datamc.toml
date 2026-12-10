@@ -141,46 +141,46 @@ xlabel = 'Reco Interactions in Event'
 name = 'split_has_shower'
 type = 'SimpleFigure'
 style = 'selected_icarus_1g1p'
-artists = [{type = 'SpineSpectra1D', yrange = [0, 3], variable = 'split_has_shower', draw_kwargs = {draw_error = 'total'}}]
+artists = [{type = 'SpineSpectra1D', yrange = [0, 3], variable = 'split_has_shower', draw_kwargs = {draw_error = 'total', show_component_number = true, component_number_sigfigs = 3}}]
 
 [[figure]]
 name = 'split_has_pointing'
 type = 'SimpleFigure'
 style = 'selected_icarus_1g1p'
-artists = [{type = 'SpineSpectra1D', yrange = [0, 3], variable = 'split_has_pointing', draw_kwargs = {draw_error = 'total'}}]
+artists = [{type = 'SpineSpectra1D', yrange = [0, 3], variable = 'split_has_pointing', draw_kwargs = {draw_error = 'total', show_component_number = true, component_number_sigfigs = 3}}]
 
 [[figure]]
 name = 'reco_gOre_split_shower_dist'
 type = 'SimpleFigure'
 style = 'selected_icarus_1g1p'
-artists = [{type = 'SpineSpectra1D', yrange = [0, 3], variable = 'reco_gOre_split_shower_dist', draw_kwargs = {draw_error = 'total'}}]
+artists = [{type = 'SpineSpectra1D', yrange = [0, 3], variable = 'reco_gOre_split_shower_dist', draw_kwargs = {draw_error = 'total', show_component_number = true, component_number_sigfigs = 3}}]
 
 [[figure]]
 name = 'reco_gOre_split_shower_p'
 type = 'SimpleFigure'
 style = 'selected_icarus_1g1p'
-artists = [{type = 'SpineSpectra1D', yrange = [0, 3], variable = 'reco_gOre_split_shower_p', draw_kwargs = {draw_error = 'total'}}]
+artists = [{type = 'SpineSpectra1D', yrange = [0, 3], variable = 'reco_gOre_split_shower_p', draw_kwargs = {draw_error = 'total', show_component_number = true, component_number_sigfigs = 3}}]
 
 [[figure]]
 name = 'reco_gOre_split_shower_impact'
 type = 'SimpleFigure'
 style = 'selected_icarus_1g1p'
-artists = [{type = 'SpineSpectra1D', yrange = [0, 3], variable = 'reco_gOre_split_shower_impact', draw_kwargs = {draw_error = 'total'}}]
+artists = [{type = 'SpineSpectra1D', yrange = [0, 3], variable = 'reco_gOre_split_shower_impact', draw_kwargs = {draw_error = 'total', show_component_number = true, component_number_sigfigs = 3}}]
 
 [[figure]]
 name = 'reco_gOre_split_pi0_mass_diff'
 type = 'SimpleFigure'
 style = 'selected_icarus_1g1p'
-artists = [{type = 'SpineSpectra1D', yrange = [0, 3], variable = 'reco_gOre_split_pi0_mass_diff', draw_kwargs = {draw_error = 'total'}}]
+artists = [{type = 'SpineSpectra1D', yrange = [0, 3], variable = 'reco_gOre_split_pi0_mass_diff', draw_kwargs = {draw_error = 'total', show_component_number = true, component_number_sigfigs = 3}}]
 
 [[figure]]
 name = 'reco_gOre_split_same_nu_fragments'
 type = 'SimpleFigure'
 style = 'selected_icarus_1g1p'
-artists = [{type = 'SpineSpectra1D', yrange = [0, 3], variable = 'reco_gOre_split_same_nu_fragments', draw_kwargs = {draw_error = 'total'}}]
+artists = [{type = 'SpineSpectra1D', yrange = [0, 3], variable = 'reco_gOre_split_same_nu_fragments', draw_kwargs = {draw_error = 'total', show_component_number = true, component_number_sigfigs = 3}}]
 
 [[figure]]
 name = 'event_nreco'
 type = 'SimpleFigure'
 style = 'selected_icarus_1g1p'
-artists = [{type = 'SpineSpectra1D', yrange = [0, 3], variable = 'event_nreco', draw_kwargs = {draw_error = 'total'}}]
+artists = [{type = 'SpineSpectra1D', yrange = [0, 3], variable = 'event_nreco', draw_kwargs = {draw_error = 'total', show_component_number = true, component_number_sigfigs = 3}}]

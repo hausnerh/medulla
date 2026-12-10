@@ -8,6 +8,16 @@ from variable import Variable
 from systematic import Systematic
 from utilities import mark_pot, mark_preliminary, draw_error_boxes
 
+def format_sigfigs(x, n) -> str:
+    """
+    Formats x rounded to n significant figures in positional notation,
+    keeping significant trailing zeros (2.2 -> '2.20', 1234.5 -> '1230').
+    """
+    r = float(f'{x:.{n}g}')
+    if r == 0:
+        return '0'
+    return f'{r:.{max(n - 1 - int(np.floor(np.log10(abs(r)))), 0)}f}'
+
 class SpineSpectra1D(SpineSpectra):
     """
     A class designed to encapsulate a single variable's spectrum for an
@@ -164,7 +174,7 @@ class SpineSpectra1D(SpineSpectra):
     def draw(self, ax, style, show_component_number=False,
              show_component_percentage=False, invert_stack_order=False,
              fit_type=None, logx=False, logy=False, normalize=False,
-             draw_error=None) -> None:
+             draw_error=None, component_number_sigfigs=None) -> None:
         """
         Plots the data for the SpineSpectra1D object.
 
@@ -202,6 +212,14 @@ class SpineSpectra1D(SpineSpectra):
         draw_error : str, optional
             Indicates the name of the Systematic object to use for
             drawing the error boxes. The default is None.
+        component_number_sigfigs : int, optional
+            If set, the legend component numbers of 'histogram'
+            categories are rounded to this many significant figures
+            and those of 'scatter' categories (unweighted data counts)
+            are shown as integers. The numbers are the exposure-
+            normalized totals of each category, including entries
+            outside the plotted range. The default is None (one
+            decimal place for all categories).
 
         Returns
         -------
@@ -229,12 +247,18 @@ class SpineSpectra1D(SpineSpectra):
                 super().fit_with_function(ax, bincenters[0], np.sum(data, axis=0), self._binedges[labels[0]], fit_type, range=xr)
 
             raw_labels = labels
+            if component_number_sigfigs is None:
+                hnum = lambda x : f'{np.sum(x):.1f}'
+                snum = hnum
+            else:
+                hnum = lambda x : format_sigfigs(np.sum(x), component_number_sigfigs)
+                snum = lambda x : f'{np.sum(x):.0f}'
             if show_component_number and show_component_percentage:
-                hlabel = lambda x : f'{np.sum(x):.1f}, {np.sum(x)/denominator:.2%}'
-                slabel = lambda x : f'{np.sum(x):.1f}'
+                hlabel = lambda x : f'{hnum(x)}, {np.sum(x)/denominator:.2%}'
+                slabel = snum
                 labels = [f'{label} ({hlabel(d) if li in histogram_mask else slabel(d)})' for li, (label, d) in enumerate(zip(labels, counts))]
             elif show_component_number:
-                labels = [f'{label} ({np.sum(d):.1f})' for label, d in zip(labels, counts)]
+                labels = [f'{label} ({hnum(d) if li in histogram_mask else snum(d)})' for li, (label, d) in enumerate(zip(labels, counts))]
             elif show_component_percentage:
                 labels = [f'{label} ({np.sum(d)/denominator:.2%})' if li in histogram_mask else label for li, (label, d) in enumerate(zip(labels, counts))]
 
