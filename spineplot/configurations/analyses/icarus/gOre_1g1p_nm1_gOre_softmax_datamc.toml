@@ -187,3 +187,90 @@ name = 'reco_leading_primary_proton_primary_softmax'
 type = 'SimpleFigure'
 style = 'selected_icarus_1g1p'
 artists = [{type = 'SpineSpectra1D', yrange = 1.4, variable = 'reco_leading_primary_proton_primary_softmax', draw_kwargs = {draw_error = 'total'}}]
+
+# Per-bin fractional uncertainty of the stacked prediction by source (fracunc_<var>) and by
+# detector variation (fracunc_det_<var>), as in the nonfid configs (SpineFracUncertainty1D).
+
+[[figure]]
+name = 'fracunc_reco_leading_primary_gOre_primary_softmax'
+type = 'SimpleFigure'
+style = 'selected_icarus_1g1p'
+artists = [{type = 'SpineFracUncertainty1D', variable = 'reco_leading_primary_gOre_primary_softmax', yrange = 1.5, sources = [{label = 'Flux', pattern = '_Flux$'}, {label = 'Cross Section (GENIE)', pattern = '^(GENIEReWeight|ZExpPCA)'}, {label = 'Detector', pattern = '^var[0-9]{2}$'}, {label = 'MC Stat.', pattern = '^mc(_overlay)?_statistical$'}, {label = 'Cosmic (Off-beam) Stat.', pattern = '^offbeam_statistical$'}]}]
+
+[[figure]]
+name = 'fracunc_det_reco_leading_primary_gOre_primary_softmax'
+type = 'SimpleFigure'
+style = 'selected_icarus_1g1p'
+artists = [{type = 'SpineFracUncertainty1D', variable = 'reco_leading_primary_gOre_primary_softmax', yrange = 1.5, sources = [{pattern = '^var[0-9]{2}$', each = true}], total_label = 'Total Detector'}]
+
+[[figure]]
+name = 'fracunc_reco_leading_primary_gOre_shower_ke'
+type = 'SimpleFigure'
+style = 'selected_icarus_1g1p'
+artists = [{type = 'SpineFracUncertainty1D', variable = 'reco_leading_primary_gOre_shower_ke', yrange = 1.5, sources = [{label = 'Flux', pattern = '_Flux$'}, {label = 'Cross Section (GENIE)', pattern = '^(GENIEReWeight|ZExpPCA)'}, {label = 'Detector', pattern = '^var[0-9]{2}$'}, {label = 'MC Stat.', pattern = '^mc(_overlay)?_statistical$'}, {label = 'Cosmic (Off-beam) Stat.', pattern = '^offbeam_statistical$'}]}]
+
+[[figure]]
+name = 'fracunc_det_reco_leading_primary_gOre_shower_ke'
+type = 'SimpleFigure'
+style = 'selected_icarus_1g1p'
+artists = [{type = 'SpineFracUncertainty1D', variable = 'reco_leading_primary_gOre_shower_ke', yrange = 1.5, sources = [{pattern = '^var[0-9]{2}$', each = true}], total_label = 'Total Detector'}]
+
+[[figure]]
+name = 'fracunc_reco_leading_primary_gOre_start_dedx'
+type = 'SimpleFigure'
+style = 'selected_icarus_1g1p'
+artists = [{type = 'SpineFracUncertainty1D', variable = 'reco_leading_primary_gOre_start_dedx', yrange = 1.5, sources = [{label = 'Flux', pattern = '_Flux$'}, {label = 'Cross Section (GENIE)', pattern = '^(GENIEReWeight|ZExpPCA)'}, {label = 'Detector', pattern = '^var[0-9]{2}$'}, {label = 'MC Stat.', pattern = '^mc(_overlay)?_statistical$'}, {label = 'Cosmic (Off-beam) Stat.', pattern = '^offbeam_statistical$'}]}]
+
+[[figure]]
+name = 'fracunc_det_reco_leading_primary_gOre_start_dedx'
+type = 'SimpleFigure'
+style = 'selected_icarus_1g1p'
+artists = [{type = 'SpineFracUncertainty1D', variable = 'reco_leading_primary_gOre_start_dedx', yrange = 1.5, sources = [{pattern = '^var[0-9]{2}$', each = true}], total_label = 'Total Detector'}]
+
+[[figure]]
+name = 'fracunc_reco_leading_primary_gOre_photon_softmax'
+type = 'SimpleFigure'
+style = 'selected_icarus_1g1p'
+artists = [{type = 'SpineFracUncertainty1D', variable = 'reco_leading_primary_gOre_photon_softmax', yrange = 1.5, sources = [{label = 'Flux', pattern = '_Flux$'}, {label = 'Cross Section (GENIE)', pattern = '^(GENIEReWeight|ZExpPCA)'}, {label = 'Detector', pattern = '^var[0-9]{2}$'}, {label = 'MC Stat.', pattern = '^mc(_overlay)?_statistical$'}, {label = 'Cosmic (Off-beam) Stat.', pattern = '^offbeam_statistical$'}]}]
+
+[[figure]]
+name = 'fracunc_det_reco_leading_primary_gOre_photon_softmax'
+type = 'SimpleFigure'
+style = 'selected_icarus_1g1p'
+artists = [{type = 'SpineFracUncertainty1D', variable = 'reco_leading_primary_gOre_photon_softmax', yrange = 1.5, sources = [{pattern = '^var[0-9]{2}$', each = true}], total_label = 'Total Detector'}]
+
+[[figure]]
+name = 'fracunc_reco_delta_mass_P'
+type = 'SimpleFigure'
+style = 'selected_icarus_1g1p'
+artists = [{type = 'SpineFracUncertainty1D', variable = 'reco_delta_mass_P', yrange = 1.5, sources = [{label = 'Flux', pattern = '_Flux$'}, {label = 'Cross Section (GENIE)', pattern = '^(GENIEReWeight|ZExpPCA)'}, {label = 'Detector', pattern = '^var[0-9]{2}$'}, {label = 'MC Stat.', pattern = '^mc(_overlay)?_statistical$'}, {label = 'Cosmic (Off-beam) Stat.', pattern = '^offbeam_statistical$'}]}]
+
+[[figure]]
+name = 'fracunc_det_reco_delta_mass_P'
+type = 'SimpleFigure'
+style = 'selected_icarus_1g1p'
+artists = [{type = 'SpineFracUncertainty1D', variable = 'reco_delta_mass_P', yrange = 1.5, sources = [{pattern = '^var[0-9]{2}$', each = true}], total_label = 'Total Detector'}]
+
+[[figure]]
+name = 'fracunc_reco_delta_mass_P_dev'
+type = 'SimpleFigure'
+style = 'selected_icarus_1g1p'
+artists = [{type = 'SpineFracUncertainty1D', variable = 'reco_delta_mass_P_dev', yrange = 1.5, sources = [{label = 'Flux', pattern = '_Flux$'}, {label = 'Cross Section (GENIE)', pattern = '^(GENIEReWeight|ZExpPCA)'}, {label = 'Detector', pattern = '^var[0-9]{2}$'}, {label = 'MC Stat.', pattern = '^mc(_overlay)?_statistical$'}, {label = 'Cosmic (Off-beam) Stat.', pattern = '^offbeam_statistical$'}]}]
+
+[[figure]]
+name = 'fracunc_det_reco_delta_mass_P_dev'
+type = 'SimpleFigure'
+style = 'selected_icarus_1g1p'
+artists = [{type = 'SpineFracUncertainty1D', variable = 'reco_delta_mass_P_dev', yrange = 1.5, sources = [{pattern = '^var[0-9]{2}$', each = true}], total_label = 'Total Detector'}]
+
+[[figure]]
+name = 'fracunc_reco_leading_primary_proton_primary_softmax'
+type = 'SimpleFigure'
+style = 'selected_icarus_1g1p'
+artists = [{type = 'SpineFracUncertainty1D', variable = 'reco_leading_primary_proton_primary_softmax', yrange = 1.5, sources = [{label = 'Flux', pattern = '_Flux$'}, {label = 'Cross Section (GENIE)', pattern = '^(GENIEReWeight|ZExpPCA)'}, {label = 'Detector', pattern = '^var[0-9]{2}$'}, {label = 'MC Stat.', pattern = '^mc(_overlay)?_statistical$'}, {label = 'Cosmic (Off-beam) Stat.', pattern = '^offbeam_statistical$'}]}]
+
+[[figure]]
+name = 'fracunc_det_reco_leading_primary_proton_primary_softmax'
+type = 'SimpleFigure'
+style = 'selected_icarus_1g1p'
+artists = [{type = 'SpineFracUncertainty1D', variable = 'reco_leading_primary_proton_primary_softmax', yrange = 1.5, sources = [{pattern = '^var[0-9]{2}$', each = true}], total_label = 'Total Detector'}]
