@@ -12,6 +12,8 @@
 #include <chrono>
 #include <cstring>
 #include <sstream>
+#include <stdexcept>
+#include <string>
 
 #include "weight_reader.h"
 
@@ -109,16 +111,17 @@ sys::WeightReader::WeightReader(const std::string & input)
     }
 
     /**
-     * @brief Count the entries once, before the chain is positioned.
-     * @details TChain::GetEntries() on a chain built from a wildcard does not
-     * know the total in advance: it walks to the end, which loads the last file
-     * and rebinds the branch addresses to it. Calling it from next() therefore
-     * moved the chain out from under the per-neutrino buffers that
-     * SetBranchAddress fills, every iteration. Counting here, before entry 0 is
-     * loaded below, keeps that disturbance ahead of any positioning, and makes
-     * the count a cheap member lookup rather than a walk over every file.
+     * @brief The chain is not counted up front.
+     * @details The total used to come from TChain::GetEntries(), which opens
+     * every file of the chain to read its entry count: a full pass over the
+     * files before the first entry was read. On the osc cv sample (35,544
+     * files on /pnfs) that pass alone could outlast the weight pass. The end
+     * of the chain is instead found by TChain::LoadTree() in next(), and
+     * progress is reported per file (TChain::GetNtrees() opens no file).
+     * Calling GetEntries() anywhere would also walk the chain to its last file
+     * and rebind the branch addresses there, moving the chain out from under
+     * the per-neutrino buffers, so it must not come back in next().
      */
-    n_entries = chain.GetEntries();
 
     // Determine whether the input is a flat or structured (nested) CAF by
     // inspecting the actual tree structure via SRProxy's GetCAFType(),
@@ -227,23 +230,54 @@ bool sys::WeightReader::next()
     if(!started)
     {
         started = true;
-        if(n_entries == 0) return false;
+        if(!this->load(entry)) return false;
         // Load entry 0 here rather than relying on the constructor's earlier
-        // GetEntry(0): anything that touches the chain in between (the entry
-        // count above, for one) can leave it loaded on another file, and the
-        // per-neutrino buffers would then not belong to the entry this call
-        // reports. That costs the caller every candidate in this entry, with
-        // no error anywhere -- output identical to the entry being skipped.
+        // GetEntry(0): anything that touches the chain in between can leave it
+        // loaded on another file, and the per-neutrino buffers would then not
+        // belong to the entry this call reports. That costs the caller every
+        // candidate in this entry, with no error anywhere -- output identical
+        // to the entry being skipped.
         chain.GetEntry(entry);
-        this->progress_bar(entry+1, n_entries);
+        this->report_progress();
         return true;
     }
 
-    if(entry + 1 >= (size_t)n_entries) return false;
+    if(!this->load(entry + 1)) return false;
     if(!reader->Next()) return false;
     chain.GetEntry(++entry);
-    this->progress_bar(entry+1, n_entries);
+    this->report_progress();
     return true;
+}
+
+// Load the tree holding entry "e"; false at the end of the chain.
+bool sys::WeightReader::load(size_t e)
+{
+    /**
+     * @brief Tell the end of the chain from a file that cannot be read.
+     * @details LoadTree() returns -2 for an entry past the end of the chain,
+     * which ends the pass. Any other negative code is a read failure, and
+     * ending the pass there would quietly drop the weights of every later file
+     * (their candidates would land in "_nonmatched"), so it is an error
+     * instead. Note that a file that does not exist is not such a failure:
+     * TChain prints a ROOT error and skips it as if it were empty, exactly as
+     * the old up-front count did, and its candidates land in "_nonmatched".
+     */
+    Long64_t status = chain.LoadTree(e);
+    if(status >= 0) return true;
+    if(status == -2) return false;
+    TFile * file = chain.GetFile();
+    throw std::runtime_error("WeightReader: TChain::LoadTree(" + std::to_string(e) + ") failed with code "
+                             + std::to_string(status) + " at chain file " + std::to_string(chain.GetTreeNumber())
+                             + (file != nullptr ? std::string(" (") + file->GetName() + ")" : std::string()));
+}
+
+// Print the progress bar once per file of the chain.
+void sys::WeightReader::report_progress()
+{
+    Int_t tree = chain.GetTreeNumber();
+    if(tree == last_tree) return;
+    last_tree = tree;
+    this->progress_bar(tree + 1, chain.GetNtrees());
 }
 
 // Look up the GENIE event record tree of the current file.

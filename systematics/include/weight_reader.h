@@ -223,13 +223,17 @@ namespace sys
          * @param total The total number of entries.
          * @return void
          */
+        bool load(size_t e);
+
+        void report_progress();
+
         void progress_bar(size_t entry, size_t total) const;
 
         bool isflat; // Flag to indicate if the input file is flat or structured
         TChain chain; // TChain to hold the input files
         size_t entry; // Current entry index in the TChain
         bool started{false}; // Whether next() has yielded the constructor's entry 0 yet
-        Long64_t n_entries{0}; // Total entries, counted once in the constructor
+        Int_t last_tree{-1}; // Chain file index the progress bar last reported
 
         std::unique_ptr<TTreeReader> reader; // TTreeReader for structured CAF files
         
