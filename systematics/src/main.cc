@@ -119,6 +119,15 @@ int main(int argc, char * argv[])
         std::cout << "No trees found in the configuration file." << std::endl;
     }
 
+    /**
+     * @brief The "add_weights" trees share one pass over the weight files.
+     * @details Each "add_weights" tree used to read every CAF file on its own,
+     * so N such trees read the weight files N times. They are now collected
+     * here and processed together after the loop, unless the detector
+     * systematics calculator is configured: it accumulates across trees, so
+     * the trees then keep their own pass, in order.
+     */
+    std::vector<cfg::ConfigurationTable> weight_tables;
     for(cfg::ConfigurationTable & table : tables)
     {
         std::cout << "Processing tree: " << table.get_string_field("origin") << std::endl;
@@ -135,8 +144,17 @@ int main(int argc, char * argv[])
         if(type == "copy")
             sys::trees::copy_tree(table, output, input);
         else if(type == "add_weights")
-            sys::trees::copy_with_weight_systematics(config, table, output, input, calc);
+        {
+            if(calc.is_initialized())
+                sys::trees::copy_with_weight_systematics(config, table, output, input, calc);
+            else
+            {
+                std::cout << "  (weights added in the shared pass below)" << std::endl;
+                weight_tables.push_back(table);
+            }
+        }
     }
+    sys::trees::copy_with_weight_systematics(config, weight_tables, output, input, calc);
 
     input->Close();
     output->Close();

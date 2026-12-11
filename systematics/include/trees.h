@@ -12,6 +12,9 @@
 #ifndef TREES_H
 #define TREES_H
 #include <iostream>
+#include <string>
+#include <tuple>
+#include <vector>
 
 #include "detsys.h"
 #include "configuration.h"
@@ -64,5 +67,24 @@ namespace sys::trees
      * @return void
      */
     void copy_with_weight_systematics(cfg::ConfigurationTable & config, cfg::ConfigurationTable & table, TFile * output, TFile * input, sys::detsys::DetsysCalculator & calc);
+
+    /**
+     * @brief Add reweightable systematics to the output TTrees of several
+     * trees, with a single pass over the weight files.
+     * @details Each tree is set up as in the single-tree version, the CAF
+     * input files are then read once, offering every neutrino to every tree,
+     * and each tree's outputs are written in the order given. A tree's output
+     * is the one its own pass would write, since it sees the neutrinos in the
+     * same order. The detector systematics calculator accumulates across
+     * calls, so a caller with a configured calculator should process one tree
+     * at a time instead.
+     * @param config The full configuration.
+     * @param tables The tables that contain the configuration for each tree.
+     * @param output The output TFile.
+     * @param input The input TFile.
+     * @param calc The detector systematics calculator.
+     * @return void
+     */
+    void copy_with_weight_systematics(cfg::ConfigurationTable & config, std::vector<cfg::ConfigurationTable> & tables, TFile * output, TFile * input, sys::detsys::DetsysCalculator & calc);
 }
 #endif

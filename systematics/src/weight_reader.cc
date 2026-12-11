@@ -156,6 +156,25 @@ sys::WeightReader::WeightReader(const std::string & input)
 
     if(isflat)
     {
+        /**
+         * @brief Read only the branches this reader uses.
+         * @details chain.GetEntry() reads every enabled branch, and a flat CAF
+         * holds the full record (reconstruction, truth, every weight), so each
+         * entry decompressed all of it to use the ten branches below. The
+         * branch status is stored by the chain and reapplied to every file it
+         * loads. The TTreeReader values (run, subrun, event) are enabled
+         * explicitly, since they are read from the same branches.
+         */
+        chain.SetBranchStatus("*", 0);
+        for(const char * b : {"rec.hdr.run", "rec.hdr.subrun", "rec.hdr.evt",
+                              "rec.mc.nu..length", "rec.mc.nu.E",
+                              "rec.mc.nu.wgt..length", "rec.mc.nu.wgt..idx",
+                              "rec.mc.nu.wgt.univ..length", "rec.mc.nu.wgt.univ..idx",
+                              "rec.mc.nu.wgt.univ"})
+            chain.SetBranchStatus(b, 1);
+        if(has_evtrec)
+            chain.SetBranchStatus("rec.mc.nu.genie_evtrec_idx", 1);
+
         // Event-level indexing
         chain.SetBranchAddress("rec.mc.nu..length", &nnu);
 
