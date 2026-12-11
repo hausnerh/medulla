@@ -50,7 +50,6 @@ first N files of each sample (sorted) for a quick look.
 import argparse
 import glob
 import math
-import multiprocessing
 import os
 import sys
 from concurrent.futures import ProcessPoolExecutor
@@ -267,11 +266,7 @@ def load(files, generator, jobs, out=None, keys_only=False):
     parts = []
     work = [(f, generator) for f in files]
     reader = _read_keys_one if keys_only else _read_one
-    # spawn, not the Linux default fork: a --jobs 8 run hung at 26500/35544 GENIE files (every worker
-    # idle, the parent waiting for a result, no CPU used). The cause was not established; a forked
-    # worker can inherit a lock held by one of the parent's threads, which spawn rules out.
-    spawn = multiprocessing.get_context('spawn')
-    with ProcessPoolExecutor(max_workers=jobs, mp_context=spawn) if jobs > 1 else _Serial() as ex:
+    with ProcessPoolExecutor(max_workers=jobs) if jobs > 1 else _Serial() as ex:
         for i, part in enumerate(ex.map(reader, work, chunksize=8)):
             parts.append(part)
             if (i + 1) % 500 == 0 or i + 1 == len(files):
