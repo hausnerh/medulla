@@ -105,7 +105,7 @@ SL7RUN(){
 NAT(){ if [[ -n "$NATIVE_SETUP" ]]; then bash -lc "{ $NATIVE_SETUP ; } >/dev/null 2>&1 ; $1"; else bash -lc "$1"; fi; }
 
 # ---- argument parsing ------------------------------------------------
-RESUME_PROJ=""; PLOTS_ONLY=0; SYS_ROOT_OVERRIDE=""; CHECK_ENV=0; SEL_TOML_OVERRIDE=""; SYS_TOML_OVERRIDE=""; SELECT_ONLY=0; SYS_ONLY=0; OFFBEAM_EXPOSURE=""; SKIP_PLOTS=""
+RESUME_PROJ=""; PLOTS_ONLY=0; SYS_ROOT_OVERRIDE=""; CHECK_ENV=0; SEL_TOML_OVERRIDE=""; SYS_TOML_OVERRIDE=""; SELECT_ONLY=0; SYS_ONLY=0; OFFBEAM_EXPOSURE=""; SKIP_PLOTS=""; EXCLUDE_INPUTS=""
 usage(){
   cat <<EOF
 Usage: $0 [--signal|--sideband] [--resume PROJECT_DIR] [--plots-only [SYS_ROOT]] [--check-env] [--help]
@@ -145,6 +145,15 @@ Usage: $0 [--signal|--sideband] [--resume PROJECT_DIR] [--plots-only [SYS_ROOT]]
                          REGEX (bash =~), e.g. --skip-plots stage1 to leave out the
                          slow nonfid_NgNp_stage1 job. *_stage1_* jobs otherwise get
                          a ${PLOT_LIFETIME_STAGE1} lifetime (others ${PLOT_LIFETIME}).
+  --exclude-inputs LIST  Leave out the selection jobs that read any input listed
+                         in LIST (one path per line, e.g. flat CAFs that became
+                         unreadable after the selection ran): their outputs are
+                         not merged (events AND POT) and all their inputs are left
+                         out of the weight list (batch/exclude_jobs.py). Needs the
+                         merge, so use it with a full run or --resume, not with
+                         --sys-only/--plots-only. The merge records the excluded
+                         inputs next to the merged file, and every later Stage 3
+                         on that file (including --sys-only) uses that record.
 
 Run this NATIVELY (not inside sl7_container). jobsub is native; ifdh/hadd/
 run_systematics/root run in SL7 via the SL7RUN wrapper (see CONFIG block).
@@ -170,6 +179,8 @@ while [[ $# -gt 0 ]]; do
         --offbeam-exposure=*) OFFBEAM_EXPOSURE="${1#*=}"; shift ;;
         --skip-plots)   SKIP_PLOTS="$2"; shift 2 ;;
         --skip-plots=*) SKIP_PLOTS="${1#*=}"; shift ;;
+        --exclude-inputs)   EXCLUDE_INPUTS="$2"; shift 2 ;;
+        --exclude-inputs=*) EXCLUDE_INPUTS="${1#*=}"; shift ;;
         -h|--help)     usage; exit 0 ;;
         *) echo "Unknown option: $1" >&2; usage; exit 1 ;;
     esac
@@ -263,6 +274,17 @@ SYS_STAGED="$OUT/output_gOre_1g1p_sys.root"
 # write, or a previous run's staged copy would pass every check and be
 # plotted in place of the new one.
 [[ "$PLOTS_ONLY" -eq 1 && -z "$SYS_ROOT_OVERRIDE" && ! -s "$SYS_ROOT" && -s "$SYS_STAGED" ]] && SYS_ROOT="$SYS_STAGED"
+
+# Inputs left out by --exclude-inputs, written by the merge that left them out.
+# Stage 3 reads it whenever it exists, so the weight list always matches the
+# merged file, whichever later run (e.g. --sys-only) builds it.
+EXCLUDED_RECORD="${SEL_HADD%.root}_excluded_inputs.txt"
+if [[ -n "$EXCLUDE_INPUTS" ]]; then
+    [[ -s "$EXCLUDE_INPUTS" ]] || { echo "ERROR: --exclude-inputs $EXCLUDE_INPUTS: no such (or empty) file" >&2; exit 1; }
+    [[ "$SYS_ONLY" -eq 0 && "$PLOTS_ONLY" -eq 0 ]] || {
+        echo "ERROR: --exclude-inputs acts in the merge; use it with a full run or --resume, not --sys-only/--plots-only" >&2; exit 1; }
+    EXCLUDE_INPUTS=$(cd "$(dirname "$EXCLUDE_INPUTS")" && pwd)/$(basename "$EXCLUDE_INPUTS")
+fi
 
 DEBUG_DIR=$PWD/cc_sideband_debug_$STAMP
 LOGFILE=$PWD/run_cc_sideband_$STAMP.log
@@ -611,13 +633,29 @@ LIST
     fi
     [[ "$done" -gt 0 ]] || die "no selection outputs — see $DEBUG_DIR"
 
+    local tmp="build/_haddtmp_$(basename "$PROJ")" f n_missing n_have
+    mkdir -p "$tmp"
+    # --exclude-inputs: drop the jobs that read a listed input (events and POT
+    # with them), including any copy already staged by an earlier attempt.
+    local excl_jobs="$DEBUG_DIR/excluded_jobids.txt" excl_inputs="$DEBUG_DIR/excluded_inputs.txt"
+    rm -f "$excl_jobs" "$excl_inputs"
+    if [[ -n "$EXCLUDE_INPUTS" ]]; then
+        [[ -s "$DEBUG_DIR/project.db" ]] || read_project_njobs || die "--exclude-inputs needs $PROJ/project.db"
+        SL7RUN "python3 batch/exclude_jobs.py '$DEBUG_DIR/project.db' '$EXCLUDE_INPUTS' '$excl_jobs' '$excl_inputs'" 2>&1 \
+            | sed 's/^/  /' | tee -a "$LOGFILE"
+        [[ "${PIPESTATUS[0]}" -eq 0 && -s "$excl_jobs" && -s "$excl_inputs" ]] || die "could not resolve --exclude-inputs $EXCLUDE_INPUTS against $PROJ/project.db"
+        local jid kept=() skip=" "
+        while read -r jid; do printf -v f "output_jobid%04d.root" "$jid"; skip+="$f "; rm -f "$tmp/$f"; done < "$excl_jobs"
+        for rel in "${outs[@]}"; do [[ "$skip" == *" $(basename "$rel") "* ]] || kept+=("$rel"); done
+        log "Excluding $(( ${#outs[@]} - ${#kept[@]} )) job output(s) of $(wc -l < "$excl_jobs") excluded job(s) (--exclude-inputs $EXCLUDE_INPUTS)"
+        outs=("${kept[@]}"); done=${#outs[@]}
+    fi
+
     # ifdh-cp the outputs local, then hadd (all in SL7). Avoids NFS/xrootd perms.
     # All copies run in ONE container session (one SL7RUN per file cost ~2 s of
     # apptainer + setup_spine each: ~4 h for 6.7k files). The staging dir is
     # named after the project and kept if hadd fails, and files already there
     # are skipped, so --resume PROJ continues instead of re-copying.
-    local tmp="build/_haddtmp_$(basename "$PROJ")" f n_missing n_have
-    mkdir -p "$tmp"
     : > "$tmp/copy_list.txt"
     local rel
     for rel in "${outs[@]}"; do
@@ -649,6 +687,12 @@ FETCH
     [[ -s "$SEL_HADD" ]] || die "hadd produced no $SEL_HADD"
     [[ -n "$OFFBEAM_EXPOSURE" ]] && { apply_offbeam_exposure || die "could not set the off-beam Livetime from $OFFBEAM_EXPOSURE — staged files kept in $tmp"; }
     check_merged_exposure || die "merged selection lacks exposure histograms — staged files kept in $tmp"
+    if [[ -s "$excl_inputs" ]]; then
+        cp "$excl_inputs" "$EXCLUDED_RECORD"
+        log "Recorded $(wc -l < "$EXCLUDED_RECORD") excluded input(s) -> $EXCLUDED_RECORD (Stage 3 leaves them out of the weights)"
+    else
+        rm -f "$EXCLUDED_RECORD"
+    fi
     rm -rf "$tmp"
 }
 
@@ -663,7 +707,13 @@ do_systematics(){
     wlist=$(grep -m1 -E "^weights[[:space:]]*=" "$SYS_TOML" | sed -E "s/^[^']*'([^']*)'.*/\1/")
     if [[ "$wlist" == *.txt ]]; then
         log "Building weight file list build/$wlist from $SEL_TOML (cv) [SL7]"
-        SL7RUN "python3 batch/make_weights_list.py '$SEL_TOML' 'build/$wlist'" 2>&1 | tee -a "$LOGFILE"
+        local excl=""
+        if [[ -s "$EXCLUDED_RECORD" ]]; then
+            [[ "$SEL_HADD" -nt "$EXCLUDED_RECORD" ]] && die "$SEL_HADD changed after $EXCLUDED_RECORD was written: re-merge (--resume), with --exclude-inputs if inputs are still to be left out"
+            excl="--exclude '$EXCLUDED_RECORD'"
+            log "Leaving the $(wc -l < "$EXCLUDED_RECORD") inputs of the jobs excluded from $SEL_HADD out of the weights"
+        fi
+        SL7RUN "python3 batch/make_weights_list.py '$SEL_TOML' 'build/$wlist' $excl" 2>&1 | tee -a "$LOGFILE"
         [[ -s "build/$wlist" ]] || die "could not build weight file list build/$wlist"
     fi
     # Capture the REAL run_systematics exit via PIPESTATUS[0]. The old
