@@ -174,7 +174,8 @@ class SpineSpectra1D(SpineSpectra):
     def draw(self, ax, style, show_component_number=False,
              show_component_percentage=False, invert_stack_order=False,
              fit_type=None, logx=False, logy=False, normalize=False,
-             draw_error=None, component_number_sigfigs=None) -> None:
+             draw_error=None, component_number_sigfigs=None,
+             legend_ncol=1) -> None:
         """
         Plots the data for the SpineSpectra1D object.
 
@@ -220,6 +221,9 @@ class SpineSpectra1D(SpineSpectra):
             normalized totals of each category, including entries
             outside the plotted range. The default is None (one
             decimal place for all categories).
+        legend_ncol : int, optional
+            The number of legend columns. The default is 1. Use 2 when
+            the category list is too long to fit inside the axes.
 
         Returns
         -------
@@ -309,15 +313,15 @@ class SpineSpectra1D(SpineSpectra):
             if draw_error:
                 h.append(plt.Rectangle((0, 0), 1, 1, fc='gray', alpha=0.5, hatch='///'))
                 l.append(systs[0].label)
-                ax.legend(h[-2::-1]+h[-1:], l[-2::-1]+l[-1:])
+                ax.legend(h[-2::-1]+h[-1:], l[-2::-1]+l[-1:], ncol=legend_ncol)
             else:
-                ax.legend(h[::-1], l[::-1])
+                ax.legend(h[::-1], l[::-1], ncol=legend_ncol)
         else:
             h, l = ax.get_legend_handles_labels()
             if draw_error:
                 h.append(plt.Rectangle((0, 0), 1, 1, fc='gray', alpha=0.5, hatch='///'))
                 l.append(systs[0].label)
-            ax.legend(h, l)
+            ax.legend(h, l, ncol=legend_ncol)
 
         if isinstance(self._yrange, (tuple, list)):
             ax.set_ylim(*self._yrange)
