@@ -21,6 +21,7 @@ def main(
     lifetime : str = '1h',
     force : bool = False,
     jobs_per_process : int = 1,
+    verbose : bool = False,
 ):
     """
     Main function to run the medulla script.
@@ -102,19 +103,19 @@ def main(
     if test_job:
         if not project_exists:
             raise FileNotFoundError(f"Project database {project_dir / 'project.db'} does not exist. Please create a new project first.")
-        launch_jobsub(project_dir, experiment, njobs=jobs_per_process, tag=tag, gituser=gituser, memory=memory, disk=disk, lifetime=lifetime, force=force, jobs_per_process=jobs_per_process)
+        launch_jobsub(project_dir, experiment, njobs=jobs_per_process, tag=tag, gituser=gituser, memory=memory, disk=disk, lifetime=lifetime, force=force, jobs_per_process=jobs_per_process, verbose=verbose)
 
     # If the user requested to launch jobs, do so.
     elif launch_jobs is not None:
         if not project_exists:
             raise FileNotFoundError(f"Project database {project_dir / 'project.db'} does not exist. Please create a new project first.")
-        launch_jobsub(project_dir, experiment, njobs=launch_jobs, tag=tag, gituser=gituser, memory=memory, disk=disk, lifetime=lifetime, force=force, jobs_per_process=jobs_per_process)
+        launch_jobsub(project_dir, experiment, njobs=launch_jobs, tag=tag, gituser=gituser, memory=memory, disk=disk, lifetime=lifetime, force=force, jobs_per_process=jobs_per_process, verbose=verbose)
 
     # If the user requested to launch jobs per sample, do so.
     elif njobs_per_sample is not None:
         if not project_exists:
             raise FileNotFoundError(f"Project database {project_dir / 'project.db'} does not exist. Please create a new project first.")
-        launch_jobsub(project_dir, experiment, njobs_per_sample=njobs_per_sample, tag=tag, gituser=gituser, memory=memory, disk=disk, lifetime=lifetime, force=force, jobs_per_process=jobs_per_process)
+        launch_jobsub(project_dir, experiment, njobs_per_sample=njobs_per_sample, tag=tag, gituser=gituser, memory=memory, disk=disk, lifetime=lifetime, force=force, jobs_per_process=jobs_per_process, verbose=verbose)
 
 if __name__ == '__main__':
     p = ArgumentParser(description='Run medulla.')
@@ -228,6 +229,12 @@ if __name__ == '__main__':
              'Raise --lifetime to cover M job IDs.'
     )
 
+    p.add_argument(
+        '--verbose', action='store_true',
+        help='Print the full jobsub_submit command and its complete stdout/stderr. '
+             'jobsub_submit can exit 0 without submitting, which only its full output shows.'
+    )
+
     args = p.parse_args()
 
     if args.jobs_per_process < 1:
@@ -275,4 +282,5 @@ if __name__ == '__main__':
         lifetime=args.lifetime,
         force=args.force,
         jobs_per_process=args.jobs_per_process,
+        verbose=args.verbose,
     )

@@ -1254,6 +1254,10 @@ def _submit_jobsub_once(
 
     if confirm:
         # Single-project workflow: show full output so the user can verify.
+        if verbose:
+            print(f"{_INFO} -- Full jobsub_submit stdout:\n{out.stdout.strip()}")
+            if out.stderr.strip():
+                print(f"{_INFO} -- Full jobsub_submit stderr:\n{out.stderr.strip()}")
         stdout = out.stdout.strip()
         tail = stdout.split('\n')[-4:]
         print('\n'.join(tail))
@@ -1266,7 +1270,11 @@ def _submit_jobsub_once(
             if l not in tail:
                 print(l)
         if not ids:
-            print(f"{_ERROR} -- jobsub_submit printed no job id{label}; find it with `jobsub_q -G <experiment>`.")
+            # jobsub_submit exited 0 but confirmed no submission (seen with
+            # -N 16230: nothing reached the queue). Do not report a launch.
+            print(f"{_ERROR} -- jobsub_submit exited 0 but printed no job id{label}: the submission is "
+                  f"unconfirmed. Check `jobsub_q --user $USER -G <experiment>`; rerun with --verbose for its full output.")
+            return False
         print(f"{_INFO} -- Launched {njobs} jobs{label}.")
     elif verbose:
         # Campaign workflow with verbose requested: jobsub_submit can exit 0
