@@ -147,25 +147,26 @@ class Systematic:
             # shape (N,7) corresponding to -3, -2, -1, 0, +1, +2, +3
             # sigma variations.
             if weights_array.shape[1] in (6, 7):
-                # Case for GENIE multisigma weights
-                if weights_array.shape[1] == 6:
-                    sigma_levels_raw = np.array(
-                        [-1, 1, -2, 2, -3, 3],
-                        dtype=float
-                    )
-                    order = np.argsort(sigma_levels_raw)
-                    sigma_levels = sigma_levels_raw[order]
-                    W = np.asarray(
-                        weights_array,
-                        dtype=float
-                    )[:, order]
-                # Case for detector multisigma weights
+                # The sigma of each entry is stored next to the weights
+                # as `<name>_sigma`; use it when present, since knobs do
+                # not share one order (ZExp stores +1,-1,+2,-2,+3,-3,0).
+                # Otherwise assume the GENIE (N,6) or detector (N,7) order.
+                sigma_name = f'{self._handle.name}_sigma'
+                if sigma_name in self._handle.tree.keys():
+                    stored = np.stack(self._handle.tree[sigma_name].array(library='np'))[mask, :]
+                    if stored.shape != weights_array.shape or not np.all(stored == stored[:1]):
+                        raise ValueError(f'{sigma_name}: sigma levels differ between entries')
+                    sigma_levels_raw = np.asarray(stored[0], dtype=float)
+                elif weights_array.shape[1] == 6:
+                    sigma_levels_raw = np.array([-1, 1, -2, 2, -3, 3], dtype=float)
                 else:
-                    sigma_levels = np.linspace(-3, 3, 7)
-                    W = np.asarray(
-                        weights_array,
-                        dtype=float
-                    )
+                    sigma_levels_raw = np.linspace(-3, 3, 7)
+                order = np.argsort(sigma_levels_raw)
+                sigma_levels = sigma_levels_raw[order]
+                W = np.asarray(
+                    weights_array,
+                    dtype=float
+                )[:, order]
 
                 # A set of `nuniv` random values is drawn from a normal
                 # distribution with mean 0 and standard deviation 1.
