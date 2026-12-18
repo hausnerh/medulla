@@ -116,6 +116,9 @@ Usage: $0 [--signal|--sideband] [--resume PROJECT_DIR] [--plots-only [SYS_ROOT]]
                          so it does NOT compute the heavy CC/nonfid trees.
   --resume PROJECT_DIR   Skip Stage 1; continue from an existing project's
                          outputs on /pnfs (root or its output/ subdir).
+  --batch-size N         CAF files per selection job when creating the project
+                         (default $BATCH_SIZE). Fewer, longer jobs: N=50 turns the
+                         ~162k run2 detvar files into ~3.2k jobs and outputs.
   --jobs-per-process M   Pack M selection job IDs into each grid process, so a
                          big project goes out as one smaller submission (no job
                          ID shipped twice). The lifetime ($LIFETIME) must cover M.
@@ -171,6 +174,8 @@ while [[ $# -gt 0 ]]; do
         --resume)      RESUME_PROJ="${2:-}"; shift 2 ;;
         --resume=*)    RESUME_PROJ="${1#*=}"; shift ;;
         --cluster)     RESUME_CLUSTER="${2:-}"; shift 2 ;;
+        --batch-size)   BATCH_SIZE="${2:-}"; shift 2 ;;
+        --batch-size=*) BATCH_SIZE="${1#*=}"; shift ;;
         --jobs-per-process)   JOBS_PER_PROCESS="${2:-}"; shift 2 ;;
         --jobs-per-process=*) JOBS_PER_PROCESS="${1#*=}"; shift ;;
         --cluster=*)   RESUME_CLUSTER="${1#*=}"; shift ;;
@@ -265,6 +270,7 @@ if [[ -n "$SKIP_PLOTS" ]]; then
     CONFIGS=("${kept[@]}")
 fi
 
+[[ "$BATCH_SIZE" =~ ^[1-9][0-9]*$ ]] || { echo "Bad --batch-size '$BATCH_SIZE' (want a positive integer)" >&2; exit 1; }
 [[ "$JOBS_PER_PROCESS" =~ ^[1-9][0-9]*$ ]] || { echo "Bad --jobs-per-process '$JOBS_PER_PROCESS' (want a positive integer)" >&2; exit 1; }
 [[ -n "$RESUME_CLUSTER" && -z "$RESUME_PROJ" ]] && { echo "--cluster needs --resume PROJECT_DIR" >&2; exit 1; }
 if [[ -n "$RESUME_PROJ" ]]; then
