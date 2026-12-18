@@ -1255,7 +1255,18 @@ def _submit_jobsub_once(
     if confirm:
         # Single-project workflow: show full output so the user can verify.
         stdout = out.stdout.strip()
-        print('\n'.join(stdout.split('\n')[-4:]))
+        tail = stdout.split('\n')[-4:]
+        print('\n'.join(tail))
+        # The caller (run_cc_sideband.sh) parses the job id from this
+        # printout, and jobsub notices/warnings can push the id line out
+        # of the tail, so print every id line from either stream as well.
+        idre = re.compile(r'[0-9]+\.[0-9]+@[A-Za-z0-9._-]+|submitted to cluster')
+        ids = [l for l in (out.stdout + '\n' + out.stderr).split('\n') if idre.search(l)]
+        for l in ids:
+            if l not in tail:
+                print(l)
+        if not ids:
+            print(f"{_ERROR} -- jobsub_submit printed no job id{label}; find it with `jobsub_q -G <experiment>`.")
         print(f"{_INFO} -- Launched {njobs} jobs{label}.")
     elif verbose:
         # Campaign workflow with verbose requested: jobsub_submit can exit 0
