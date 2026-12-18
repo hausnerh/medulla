@@ -105,7 +105,7 @@ SL7RUN(){
 NAT(){ if [[ -n "$NATIVE_SETUP" ]]; then bash -lc "{ $NATIVE_SETUP ; } >/dev/null 2>&1 ; $1"; else bash -lc "$1"; fi; }
 
 # ---- argument parsing ------------------------------------------------
-RESUME_PROJ=""; PLOTS_ONLY=0; SYS_ROOT_OVERRIDE=""; CHECK_ENV=0; SEL_TOML_OVERRIDE=""; SYS_TOML_OVERRIDE=""; SELECT_ONLY=0; SYS_ONLY=0; OFFBEAM_EXPOSURE=""; SKIP_PLOTS=""; EXCLUDE_INPUTS=""
+RESUME_PROJ=""; PLOTS_ONLY=0; SYS_ROOT_OVERRIDE=""; CHECK_ENV=0; SEL_TOML_OVERRIDE=""; SYS_TOML_OVERRIDE=""; SELECT_ONLY=0; SYS_ONLY=0; OFFBEAM_EXPOSURE=""; SKIP_PLOTS=""; EXCLUDE_INPUTS=""; RESUME_CLUSTER=""
 usage(){
   cat <<EOF
 Usage: $0 [--signal|--sideband] [--resume PROJECT_DIR] [--plots-only [SYS_ROOT]] [--check-env] [--help]
@@ -116,6 +116,10 @@ Usage: $0 [--signal|--sideband] [--resume PROJECT_DIR] [--plots-only [SYS_ROOT]]
                          so it does NOT compute the heavy CC/nonfid trees.
   --resume PROJECT_DIR   Skip Stage 1; continue from an existing project's
                          outputs on /pnfs (root or its output/ subdir).
+  --cluster ID@SCHEDD    With --resume: the project's jobs are still on the grid
+                         (e.g. the launch went through but its job id could not
+                         be parsed). Monitor that cluster (held jobs released as
+                         usual) and gather only once it has drained.
   --plots-only [SYS_ROOT]
                          Skip selection/hadd/systematics; stage an existing
                          sys ROOT and plot. Default: the build/ copy, else
@@ -163,6 +167,8 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --resume)      RESUME_PROJ="${2:-}"; shift 2 ;;
         --resume=*)    RESUME_PROJ="${1#*=}"; shift ;;
+        --cluster)     RESUME_CLUSTER="${2:-}"; shift 2 ;;
+        --cluster=*)   RESUME_CLUSTER="${1#*=}"; shift ;;
         --plots-only)  PLOTS_ONLY=1; shift
                        if [[ $# -gt 0 && "$1" != -* ]]; then SYS_ROOT_OVERRIDE="$1"; shift; fi ;;
         --plots-only=*) PLOTS_ONLY=1; SYS_ROOT_OVERRIDE="${1#*=}"; shift ;;
@@ -254,10 +260,16 @@ if [[ -n "$SKIP_PLOTS" ]]; then
     CONFIGS=("${kept[@]}")
 fi
 
+[[ -n "$RESUME_CLUSTER" && -z "$RESUME_PROJ" ]] && { echo "--cluster needs --resume PROJECT_DIR" >&2; exit 1; }
 if [[ -n "$RESUME_PROJ" ]]; then
     RESUME_PROJ=${RESUME_PROJ%/}
     [[ "$(basename "$RESUME_PROJ")" == "output" ]] && RESUME_PROJ=$(dirname "$RESUME_PROJ")
     PROJ="$RESUME_PROJ"
+    if [[ -n "$RESUME_CLUSTER" ]]; then
+        [[ "$RESUME_CLUSTER" =~ ^([0-9]+)(\.[0-9]+)?@([A-Za-z0-9._-]+)$ ]] \
+            || { echo "Bad --cluster '$RESUME_CLUSTER' (want CLUSTER@SCHEDD, e.g. 12345678@jobsub05.fnal.gov)" >&2; exit 1; }
+        SEL_CLUSTER="${BASH_REMATCH[1]}"; SEL_SCHEDD="${BASH_REMATCH[3]}"
+    fi
     if [[ "$(basename "$PROJ")" =~ _([0-9]{8}_[0-9]{6})$ ]]; then STAMP="${BASH_REMATCH[1]}_resume$(date +%H%M%S)"
     else STAMP="$(date +%Y%m%d_%H%M%S)_resume"; fi
 else
@@ -941,7 +953,7 @@ main(){
         do_systematics
         log "DONE (systematics only). Output: $SYS_ROOT"; return
     fi
-    [[ -n "$RESUME_PROJ" ]] && log "Resume mode: PROJ=$PROJ (skipping Stage 1)"
+    [[ -n "$RESUME_PROJ" ]] && log "Resume mode: PROJ=$PROJ (skipping Stage 1)${SEL_CLUSTER:+; waiting for cluster $SEL_CLUSTER@$SEL_SCHEDD to drain first}"
     [[ -z "$RESUME_PROJ" ]] && submit_selection
     gather_and_merge
     if [[ "$SELECT_ONLY" -eq 1 ]]; then
