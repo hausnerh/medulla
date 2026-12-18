@@ -105,7 +105,7 @@ SL7RUN(){
 NAT(){ if [[ -n "$NATIVE_SETUP" ]]; then bash -lc "{ $NATIVE_SETUP ; } >/dev/null 2>&1 ; $1"; else bash -lc "$1"; fi; }
 
 # ---- argument parsing ------------------------------------------------
-RESUME_PROJ=""; PLOTS_ONLY=0; SYS_ROOT_OVERRIDE=""; CHECK_ENV=0; SEL_TOML_OVERRIDE=""; SYS_TOML_OVERRIDE=""; SELECT_ONLY=0; SYS_ONLY=0; OFFBEAM_EXPOSURE=""; SKIP_PLOTS=""; EXCLUDE_INPUTS=""; RESUME_CLUSTER=""
+RESUME_PROJ=""; PLOTS_ONLY=0; SYS_ROOT_OVERRIDE=""; CHECK_ENV=0; SEL_TOML_OVERRIDE=""; SYS_TOML_OVERRIDE=""; SELECT_ONLY=0; SYS_ONLY=0; OFFBEAM_EXPOSURE=""; SKIP_PLOTS=""; EXCLUDE_INPUTS=""; RESUME_CLUSTER=""; JOBS_PER_PROCESS=1
 usage(){
   cat <<EOF
 Usage: $0 [--signal|--sideband] [--resume PROJECT_DIR] [--plots-only [SYS_ROOT]] [--check-env] [--help]
@@ -116,6 +116,9 @@ Usage: $0 [--signal|--sideband] [--resume PROJECT_DIR] [--plots-only [SYS_ROOT]]
                          so it does NOT compute the heavy CC/nonfid trees.
   --resume PROJECT_DIR   Skip Stage 1; continue from an existing project's
                          outputs on /pnfs (root or its output/ subdir).
+  --jobs-per-process M   Pack M selection job IDs into each grid process, so a
+                         big project goes out as one smaller submission (no job
+                         ID shipped twice). The lifetime ($LIFETIME) must cover M.
   --cluster ID@SCHEDD    With --resume: the project's jobs are still on the grid
                          (e.g. the launch went through but its job id could not
                          be parsed). Monitor that cluster (held jobs released as
@@ -168,6 +171,8 @@ while [[ $# -gt 0 ]]; do
         --resume)      RESUME_PROJ="${2:-}"; shift 2 ;;
         --resume=*)    RESUME_PROJ="${1#*=}"; shift ;;
         --cluster)     RESUME_CLUSTER="${2:-}"; shift 2 ;;
+        --jobs-per-process)   JOBS_PER_PROCESS="${2:-}"; shift 2 ;;
+        --jobs-per-process=*) JOBS_PER_PROCESS="${1#*=}"; shift ;;
         --cluster=*)   RESUME_CLUSTER="${1#*=}"; shift ;;
         --plots-only)  PLOTS_ONLY=1; shift
                        if [[ $# -gt 0 && "$1" != -* ]]; then SYS_ROOT_OVERRIDE="$1"; shift; fi ;;
@@ -260,6 +265,7 @@ if [[ -n "$SKIP_PLOTS" ]]; then
     CONFIGS=("${kept[@]}")
 fi
 
+[[ "$JOBS_PER_PROCESS" =~ ^[1-9][0-9]*$ ]] || { echo "Bad --jobs-per-process '$JOBS_PER_PROCESS' (want a positive integer)" >&2; exit 1; }
 [[ -n "$RESUME_CLUSTER" && -z "$RESUME_PROJ" ]] && { echo "--cluster needs --resume PROJECT_DIR" >&2; exit 1; }
 if [[ -n "$RESUME_PROJ" ]]; then
     RESUME_PROJ=${RESUME_PROJ%/}
@@ -602,11 +608,12 @@ submit_selection(){
     if read_project_njobs; then log "Project has $NJOBS jobs."
     else log "WARN: could not read project.db job count (dCache lag?); continuing."; fi
 
-    log "Launching ${NJOBS:-?} jobs [native jobsub] (mem=${MEMORY_MB}MB disk=${DISK_GB}GB lifetime=$LIFETIME)"
+    log "Launching ${NJOBS:-?} jobs [native jobsub] (mem=${MEMORY_MB}MB disk=${DISK_GB}GB lifetime=$LIFETIME, $JOBS_PER_PROCESS job ID(s) per process)"
     local out jid
     out=$(NAT "yes | python3 batch/medulla.py --experiment $EXPERIMENT --project-dir '$PROJ' \
               --tag '$TAG' --gituser '$GITUSER' --launch-jobs \
-              --memory $MEMORY_MB --disk $DISK_GB --lifetime $LIFETIME" 2>&1)
+              --memory $MEMORY_MB --disk $DISK_GB --lifetime $LIFETIME \
+              --jobs-per-process $JOBS_PER_PROCESS --verbose" 2>&1)
     echo "$out" | tee -a "$LOGFILE"
     jid=$(echo "$out" | parse_jobid)
     [[ -n "$jid" ]] || die "could not parse jobsub id from launch output"
